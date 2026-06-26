@@ -22,8 +22,8 @@ pub fn slip_encode(payload: &[u8]) -> Vec<u8> {
 #[derive(Default)]
 pub struct SlipDecoder {
     buf: Vec<u8>,
-    pub in_frame: bool,
-    pub escaping: bool,
+    in_frame: bool,
+    escaping: bool,
 }
 
 impl SlipDecoder {
