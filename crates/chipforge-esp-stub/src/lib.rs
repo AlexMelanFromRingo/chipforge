@@ -45,8 +45,10 @@ mod tests {
     fn decodes_own_stub() {
         let s = esp8266_stub();
         assert_eq!(s.segments.len(), 2);
-        assert_eq!(s.segments[0].0, 0x4010_d000); // text_start
-        assert_eq!(s.segments[1].0, 0x3fff_acac); // data_start
+        assert_eq!(s.segments[0].0, 0x4010_d000); // text_start (IRAM)
+        // data_start is computed by the linker (it lands after .bss in DRAM);
+        // just assert it's a sane DRAM load address, don't pin the exact value.
+        assert!(s.segments[1].0 >= 0x3ffe_0000 && s.segments[1].0 < 0x4000_0000); // data_start (DRAM)
         assert!(!s.segments[0].1.is_empty());
         // entry points into the loaded text region
         assert!(s.entry >= 0x4010_d000 && s.entry < 0x4010_d000 + s.segments[0].1.len() as u32);
