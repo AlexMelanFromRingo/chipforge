@@ -8,7 +8,7 @@ chipforge is built around three principles: **read before you write**, **fail lo
 
 `espflash` (the esp-rs Rust ecosystem tool) targets the ESP32 family and has never supported the ESP8266 — the ESP8266 is not a supported Rust-on-chip target in that ecosystem. Any tool that wants to serve a NodeMCU V3 (ESP8266) from Rust must implement the ROM serial protocol itself. chipforge does exactly that. See [docs/research/03-tooling-prior-art.md](docs/research/03-tooling-prior-art.md) for the full prior-art survey.
 
-## Status — 1.2
+## Status — 1.4
 
 | Feature | Status | Notes |
 |---|:---:|---|
@@ -70,6 +70,34 @@ chipforge -p <PORT> --stub erase --region 0x3fc000:0x4000
 chipforge -p <PORT> --stub verify --addr 0x0 firmware.bin
 ```
 
+## ESP32 family (espflash backend)
+
+chipforge 1.4 adds an optional second backend for the ESP32 family via the [espflash](https://github.com/esp-rs/espflash) library (MIT OR Apache-2.0). It is **off by default** — the default build is unchanged and remains MIT OR Apache-2.0 with no extra dependencies.
+
+**Supported chips:** ESP32, ESP32-S2, ESP32-S3, ESP32-C2, ESP32-C3, ESP32-C5, ESP32-C6, ESP32-C61, ESP32-H2, ESP32-P4.
+
+**Build with espflash backend:**
+```
+cargo build -p chipforge-cli --release --features backend-espflash
+```
+
+**Select the backend at runtime:**
+```
+chipforge --backend espflash -p <PORT> info
+chipforge --backend espflash -p <PORT> backup
+chipforge --backend espflash -p <PORT> dump --addr 0x0 --size 0x10000 -o region.bin
+chipforge --backend espflash -p <PORT> flash --addr 0x0 firmware.bin
+chipforge --backend espflash -p <PORT> erase
+chipforge --backend espflash -p <PORT> verify --addr 0x0 firmware.bin
+```
+
+**Key notes:**
+
+- The ESP8266 is **not** supported by espflash and stays on the default `--backend native` path.
+- `--backend espflash` is **incompatible with `--sim`** (the simulator targets the ESP8266 native protocol only).
+- The espflash library is MIT OR Apache-2.0; enabling `--features backend-espflash` does **not** change chipforge's own license.
+- **Validation caveat:** the espflash backend is validated against real ESP32 hardware only. chipforge's built-in simulator exercises the ESP8266 native protocol and does not exercise the espflash code path. If you do not have an ESP32 device, use `--backend native` (ESP8266) or treat the espflash backend as untested in your environment.
+
 ## Install / build
 
 Prerequisites: Rust toolchain (stable, 1.85+).
@@ -121,7 +149,7 @@ chipforge diff before.bin after.bin
 |---|---|---|
 | `CHIPFORGE_PORT` | `-p / --port` | `/dev/ttyUSB0` or `COM6` |
 | `CHIPFORGE_BAUD` | `-b / --baud` | `115200` |
-| `CHIPFORGE_BACKEND` | `--backend` | `native` (supported backend; `espflash` is planned) |
+| `CHIPFORGE_BACKEND` | `--backend` | `native` or `espflash` (via `--features backend-espflash` opt-in) |
 
 ### Global flags summary
 
@@ -129,7 +157,7 @@ chipforge diff before.bin after.bin
 |---|---|---|
 | `-p / --port` | auto-detect | Serial port |
 | `-b / --baud` | `115200` | Initial baud rate |
-| `--backend native\|espflash` | `native` | Protocol backend (`native` is supported; `espflash` is planned) |
+| `--backend native\|espflash` | `native` | Protocol backend; `native` always available, `espflash` via `--features backend-espflash` opt-in |
 | `--json` | off | Emit machine-readable JSON |
 | `-v / --verbose` | off | Increase log verbosity (repeat for more) |
 
@@ -156,10 +184,10 @@ See [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardwa
 
 ## Comparison
 
-| Feature | esptool.py | espflash | chipforge 1.2 |
+| Feature | esptool.py | espflash | chipforge 1.4 |
 |---|:---:|:---:|:---:|
 | ESP8266 support | yes | **no** | yes |
-| ESP32 family support | yes | yes | partial (future) |
+| ESP32 family support | yes | yes | yes (with `--backend espflash`) |
 | Flash dump / backup | yes | yes | yes (with `--stub`) |
 | Flash write / erase | yes | yes | yes (with `--stub`, backup-gated) |
 | Chip identify (offline-safe reads) | yes | yes | yes |
