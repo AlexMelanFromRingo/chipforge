@@ -1,0 +1,10 @@
+[package]
+name = "chipforge-esp-stub-gpl"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-or-later"
+description = "Embedded Espressif ESP8266 flasher stub (GPL-2.0-or-later) for chipforge. Optional, off by default."
+
+[dependencies]
+serde_json.workspace = true
+base64.workspace = true
