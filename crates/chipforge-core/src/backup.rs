@@ -100,7 +100,12 @@ pub fn find_matching_backup(dir: &Path, md5_hex: &str, len: u32) -> Option<PathB
         let l = v.get("len").and_then(|x| x.as_u64());
         if m == Some(md5_hex) && l == Some(len as u64) {
             let s = p.to_string_lossy();
-            return Some(PathBuf::from(s.trim_end_matches(".json").to_string()));
+            let bin = PathBuf::from(s.trim_end_matches(".json").to_string());
+            // Only count it as a real backup if the .bin actually exists on disk
+            // (a stale sidecar whose .bin was deleted must NOT satisfy the gate).
+            if bin.exists() {
+                return Some(bin);
+            }
         }
     }
     None
