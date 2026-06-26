@@ -242,9 +242,21 @@ Implement the reader as a state machine interleaving "receive data packet" and
 "send 4-byte ACK," tracking the running total.
 
 ### B. Slow read without stub
-- **ESP8266 (`--no-stub`):** `READ_FLASH_SLOW (0x0E)`, synchronous
-  request/response per block (~0x400). Much slower.
-- **ESP32 ROM:** no `READ_FLASH`; prefer the stub for dumps.
+- **ESP32 ROM:** `READ_FLASH_SLOW (0x0E)`, synchronous request/response per block.
+  Much slower than the stub path.
+- **ESP8266 — IMPORTANT CORRECTION:** the ESP8266 ROM has **no** flash-read
+  command. Verified against esptool 4.7.0 and 5.3.0 source: `ESP8266ROM` does
+  **not** implement `read_flash_slow` (only `ESP32ROM` does). To read ESP8266
+  flash you must either (a) upload the **stub** and use `READ_FLASH (0xD2)`, or
+  (b) drive the SPI peripheral via `WRITE_REG`/`READ_REG`
+  (`run_spiflash_command`) to issue the flash READ opcode `0x03`. Path (b) is
+  pure-ROM and needs no code execution on the chip, but `run_spiflash_command`
+  returns at most **32 bits (4 bytes) per transaction** (esptool: "Reading more
+  than 32 bits back from a SPI flash operation is unsupported"), so a full 4 MB
+  dump is on the order of a million multi-round-trip transactions = hours. Pure
+  ROM is therefore practical only for **small reads** (chip id, MAC, flash id via
+  RDID, status registers, the image header, small regions). A full backup is
+  practical only via the stub.
 
 ### C. Read via MD5 / registers
 - `SPI_FLASH_MD5 (0x13)`: payload `[address][size][0][0]`; returns the region

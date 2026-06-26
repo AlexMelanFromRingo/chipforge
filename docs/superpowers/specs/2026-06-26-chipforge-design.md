@@ -1,6 +1,10 @@
 # chipforge — Design Document
 
 - **Date:** 2026-06-26
+- **License:** **MIT OR Apache-2.0** for all crates we author (the owner keeps the
+  freedom to relicense or close the code). Any GPL-derived component (the
+  Espressif stub) is isolated in a separate, optional, default-off crate so it
+  never contaminates the permissive build. See §2 Backends → Licensing.
 - **Status:** Approved (pending written-spec review)
 - **Supersedes:** the `esp3286-node-mcu-writer` placeholder crate
 - **Research backing:** `docs/research/01..04` (ESP ROM protocol, USB-UART
@@ -108,10 +112,29 @@ chipforge/                       (workspace root; package renamed from esp3286-.
   a from-scratch Rust implementation of the Espressif serial bootloader protocol
   per `docs/research/01`, i.e. an **esptool-compatible flasher written in Rust**
   (no Python, no wrapper). SLIP codec, command framing, XOR-0xEF checksum, reset
-  strategies, SYNC + retry loop, chip detect, RDID flash sizing, `READ_FLASH`
-  (ROM slow path and, later, the stub fast path), `SPI_FLASH_MD5` verify, stub
-  upload. Ships ESP8266 first; broadens toward full esptool parity (ESP32 ROM,
-  stub, deflate) in later increments. This is the path to the user's real device.
+  strategies, SYNC + retry loop, chip detect, RDID flash sizing via
+  `run_spiflash_command`, small-region flash reads via the SPI peripheral
+  (pure ROM). Ships ESP8266 first; broadens toward full esptool parity (ESP32 ROM
+  read, deflate) in later increments. This is the path to the user's real device.
+
+  **ESP8266 flash-read reality (verified):** the ESP8266 ROM has no flash-read
+  command (only ESP32 ROM implements `READ_FLASH_SLOW`; checked esptool 4.7.0 &
+  5.3.0). Pure-ROM reads go through the SPI peripheral 4 bytes per transaction —
+  fine for ids/MAC/flash-id/header/small regions, impractical for a full 4 MB
+  backup (hours). A full backup needs a **stub** (`READ_FLASH 0xD2`). To preserve
+  the project owner's freedom to relicense/close the code, the stub is **never**
+  bundled into the permissive crates:
+
+  - `chipforge-esp-stub-gpl` — a **separate, optional** crate (feature
+    `stub-gpl`, **default OFF**) embedding Espressif's ESP8266 stub. It is
+    **GPL-2.0-or-later**; enabling the feature makes *that build* GPL. The CLI
+    surfaces it via `--stub` (and refuses unless the feature is compiled in).
+  - `chipforge-esp-stub` — a **future** first-class **MIT/Apache** stub of our
+    own (own ESP8266 LX106 RAM stub), giving fast backup with no GPL. Its own
+    increment.
+
+  Default permissive build: small ROM reads now; fast full backup via opt-in
+  GPL stub or (later) the own MIT stub.
 
 - **`EspflashBackend`** (`chipforge-espflash`, feature `backend-espflash`) — wraps
   the `espflash` library (`Flasher`/`Connection`, pinned 4.4.0, built with
@@ -233,35 +256,50 @@ read-only backup**.
 ### Increment 1.0 — Native ESP8266, read-only (this iteration)
 **Scope:** `chipforge-core` (traits + domain types) + `chipforge-esp`
 (`NativeBackend`, **read paths only**) + `chipforge-cli` (read-only commands) +
-`MockTransport` + ESP8266 ROM simulator + tests + docs/README.
-Native pieces: SLIP codec, command frame encode/decode + XOR-0xEF checksum,
-reset strategies (Classic + Unix-tight), serial + mock transport, SYNC + reset
-retry loop, ESP8266 chip-magic detect, RDID flash-size detect, `READ_FLASH_SLOW`
-(ROM) dump, **verified full backup** (read twice + compare, sidecar metadata).
-CLI: `ports`, `info`, `backup`, `dump`, `image-info`, `diff`.
+`MockTransport` + ESP8266 ROM simulator + tests + docs/README + dual
+MIT/Apache license files.
+Native pieces (all pure ROM, MIT/Apache): SLIP codec, command frame
+encode/decode + XOR-0xEF checksum, reset strategies (Classic + Unix-tight),
+serial + mock transport, SYNC + reset retry loop, ESP8266 chip-magic detect,
+`run_spiflash_command` (SPI peripheral driver), RDID flash-size detect, MAC read,
+image-header parse, **small-region flash read** via SPI. Verified backup of small
+regions (read twice + compare + sidecar metadata).
+CLI: `ports`, `info`, `dump` (small regions), `image-info`, `diff`. A `backup`
+command is present but, without a stub feature compiled in, reads via pure ROM
+and **warns it is impractically slow for full flash**; it points the user to the
+opt-in stub (1.1) for fast full backup.
 **No write/erase code exists in this increment — zero risk to the single device.**
-**Outcome:** the user can safely produce a verified backup of their NodeMCU V3.
 **Branch:** `feat/native-esp8266-readonly` -> `main`.
 
-### Increment 1.1 — Native write path + esptool parity (next)
-**Scope:** stub loader upload (`MEM_*`, wait `OHAI`), fast `READ_FLASH`
-(window + ACK + MD5), `SPI_FLASH_MD5` verify, `ERASE_FLASH`/`ERASE_REGION`,
-`FLASH_BEGIN/DATA/END` write, optional `CHANGE_BAUDRATE`. CLI: `flash`, `erase`,
-`verify`. Full safety model (auto-backup-before-write, flash-size guard,
-`--dry-run`). Broadens the native backend toward esptool parity (begin ESP32 ROM
-support). All exercised against the simulator first.
+### Increment 1.1 — Optional GPL stub: fast full backup
+**Scope:** `chipforge-esp-stub-gpl` (separate crate, **GPL-2.0-or-later**,
+feature `stub-gpl`, **default OFF**) embedding Espressif's ESP8266 stub; stub
+upload (`MEM_BEGIN/DATA/END`, wait `OHAI`), fast `READ_FLASH (0xD2)` window +
+ACK + MD5, `SPI_FLASH_MD5` device-side verify. CLI `--stub` flag (errors if the
+feature is not compiled in). Fast, verified **full** backup becomes available
+without touching the permissive default build.
+**Branch:** `feat/stub-gpl` -> `main`.
+
+### Increment 1.2 — Native write path
+**Scope:** `ERASE_FLASH`/`ERASE_REGION`, `FLASH_BEGIN/DATA/END` write, optional
+`CHANGE_BAUDRATE`. CLI: `flash`, `erase`, `verify`. Full safety model
+(auto-backup-before-write, flash-size guard, `--dry-run`). Exercised against the
+simulator first; first real-hardware write only after a verified backup exists.
 **Branch:** `feat/native-write` -> `main`.
 
-### Increment 1.2 — espflash backend (ESP32 family)
-**Scope:** `chipforge-espflash` (`EspflashBackend`) implementing the same
-`Programmer` trait over espflash 4.4.0 for the ESP32 family; `--backend espflash`.
-ESP8266 selection routes to native automatically. Both backends pass the same
-command-level test matrix where applicable.
-**Branch:** `feat/backend-espflash` -> `main`.
+### Increment 1.3 — Own MIT stub (no GPL)
+**Scope:** `chipforge-esp-stub` — our own ESP8266 LX106 RAM stub (MIT/Apache),
+giving fast backup/flash with zero GPL. Becomes the default fast path; the GPL
+stub crate becomes a fallback/cross-check.
+**Branch:** `feat/own-stub` -> `main`.
 
-### Increment 1.3 — TUI (later)
+### Increment 1.4 — espflash backend (ESP32 family)
+`chipforge-espflash` (`EspflashBackend`) over espflash 4.4.0 for the ESP32
+family; `--backend espflash`. ESP8266 selection routes to native automatically.
+
+### Increment 1.5 — TUI (later)
 `ratatui`/`crossterm` interactive surface over the same `Programmer` trait (§4);
 no core changes required.
 
 The `chipforge-espflash` crate is scaffolded (empty/stub) in the 1.0 workspace so
-the layout is stable, but no espflash code ships until 1.2.
+the layout is stable, but no espflash code ships until 1.4.
