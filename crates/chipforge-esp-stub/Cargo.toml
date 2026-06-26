@@ -1,0 +1,10 @@
+[package]
+name = "chipforge-esp-stub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "chipforge's own MIT/Apache ESP8266 flasher stub (no GPL). Optional."
+
+[dependencies]
+serde_json.workspace = true
+base64.workspace = true

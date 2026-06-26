@@ -56,17 +56,25 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
         }
         self.kind = Some(kind);
         if self.use_stub {
-            #[cfg(feature = "stub-gpl")]
+            // Prefer our own MIT stub (no GPL); fall back to the GPL stub if
+            // only that feature is compiled in.
+            #[cfg(feature = "stub-own")]
+            {
+                let img = chipforge_esp_stub::esp8266_stub();
+                crate::stub::upload_stub(&mut self.conn, img.entry, &img.segments)?;
+                self.stub_loaded = true;
+            }
+            #[cfg(all(not(feature = "stub-own"), feature = "stub-gpl"))]
             {
                 let img = chipforge_esp_stub_gpl::esp8266_stub();
                 crate::stub::upload_stub(&mut self.conn, img.entry, &img.segments)?;
                 self.stub_loaded = true;
             }
-            #[cfg(not(feature = "stub-gpl"))]
+            #[cfg(all(not(feature = "stub-own"), not(feature = "stub-gpl")))]
             {
                 return Err(Error::Protocol(
-                    "stub requested but this build lacks the 'stub-gpl' feature; \
-                     rebuild with --features stub-gpl"
+                    "stub requested but this build lacks a stub feature; rebuild with \
+                     --features stub-own (MIT) or --features stub-gpl"
                         .into(),
                 ));
             }
