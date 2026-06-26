@@ -8,7 +8,7 @@ chipforge is built around three principles: **read before you write**, **fail lo
 
 `espflash` (the esp-rs Rust ecosystem tool) targets the ESP32 family and has never supported the ESP8266 — the ESP8266 is not a supported Rust-on-chip target in that ecosystem. Any tool that wants to serve a NodeMCU V3 (ESP8266) from Rust must implement the ROM serial protocol itself. chipforge does exactly that. See [docs/research/03-tooling-prior-art.md](docs/research/03-tooling-prior-art.md) for the full prior-art survey.
 
-## Status — 1.4
+## Status — 1.5
 
 | Feature | Status | Notes |
 |---|:---:|---|
@@ -22,6 +22,7 @@ chipforge is built around three principles: **read before you write**, **fail lo
 | Flash write | **yes (with `--stub`, backup-gated)** | Deflate by default; post-write MD5 verified — see below |
 | Erase (chip/region) | **yes (with `--stub`, backup-gated)** | Whole-chip or 4 KB-aligned region — see below |
 | Verify | **yes (with `--stub`)** | Compares flash region to file by MD5 |
+| Interactive TUI | yes | `chipforge tui` |
 
 **Why is write/erase gated on backup?** Before any flash or erase operation, chipforge automatically reads the current flash MD5 and either reuses a matching backup in `~/.chipforge/backups/` or creates a fresh verified backup. Pass `--i-have-backup` to skip the gate (you receive a warning). This is a hard policy, not a soft warning.
 
@@ -183,9 +184,55 @@ See [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardwa
 - **Flash-size guard:** write operations (1.2+) will refuse to write beyond the detected flash size.
 - **No silent failures:** every protocol error surfaces as a typed `Error` variant. chipforge never swallows a CRC mismatch or an unexpected response.
 
+## Interactive TUI
+
+`chipforge tui` opens a full-screen terminal UI (built with [ratatui](https://github.com/ratatui-org/ratatui)) that lets you explore ports, connect to a chip, and run read/backup/dump actions — all without typing individual commands. It works on Windows consoles as well as Linux and macOS terminals.
+
+### Running the TUI
+
+```
+# Launch with auto-detected port
+chipforge tui
+
+# Specify a port explicitly
+chipforge tui -p <PORT>
+
+# Hardware-free exploration — runs the built-in ESP8266 simulator
+chipforge tui --sim
+
+# Use the GPL stub for full flash-read support on a real ESP8266
+chipforge tui -p <PORT> --stub
+```
+
+`--stub` is required for Backup and Dump on a real ESP8266 (the ROM has no flash-read command). Build with `--features stub-gpl` first — see the "Fast backup" section above. `--sim` implies the native ESP8266 path and is incompatible with `--backend espflash`.
+
+### Keybindings
+
+| Key | Action |
+|---|---|
+| ↑ / ↓ | Move selection up / down |
+| Tab | Switch focus between Ports list and Actions menu |
+| Enter | Execute the selected action |
+| q or Esc | Quit |
+
+### Actions
+
+| Action | Description |
+|---|---|
+| Connect / Info | Open the selected port in download mode and display chip info (kind, MAC, flash JEDEC id + size with `--stub`) |
+| Backup | Run a full verified backup (backup-gated — auto MD5 check reuses a matching backup or creates a fresh one; requires `--stub` on a real ESP8266) |
+| Dump 64 KB @ 0x0 | Dump the first 64 KB of flash to a file (requires `--stub` on a real ESP8266) |
+
+### Notes
+
+- **Busy during long operations:** while a Backup or Dump is running the UI does not accept input. A live progress gauge and scrolling log are shown in-panel until the operation completes.
+- **Read/backup/dump only:** the TUI does not expose erase or flash-write actions in 1.5. The first interactive surface is intentionally safe — destructive operations remain CLI-only for now.
+- **Serial monitor:** deferred to a future increment.
+- **Windows consoles:** the TUI renders correctly in Windows Terminal, cmd.exe, and PowerShell via crossterm's Windows console backend.
+
 ## Comparison
 
-| Feature | esptool.py | espflash | chipforge 1.4 |
+| Feature | esptool.py | espflash | chipforge 1.5 |
 |---|:---:|:---:|:---:|
 | ESP8266 support | yes | **no** | yes |
 | ESP32 family support | yes | yes | yes (with `--backend espflash`) |
