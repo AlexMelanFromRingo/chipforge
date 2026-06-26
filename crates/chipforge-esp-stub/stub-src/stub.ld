@@ -19,5 +19,9 @@ SECTIONS {
 
   .bss (NOLOAD) : {
     *(.bss .bss.* COMMON)
+    . = ALIGN(16);
+    . = . + 0x1000;     /* 4 KB stack */
+    . = ALIGN(16);
+    _stack_top = .;
   }
 }

@@ -220,7 +220,7 @@ static void do_write_reg(const uint8_t *data) {
 
 static uint8_t cmd[64 + 16];
 
-static void stub_main(void) {
+void stub_main(void) {
     /* greet */
     static const uint8_t ohai[4] = {'O','H','A','I'};
     slip_frame(ohai, 4);
@@ -238,8 +238,5 @@ static void stub_main(void) {
     }
 }
 
-/* Entry. The ROM download-mode stack is reused (iteration 1). */
-__attribute__((section(".text.start"))) void _start(void) {
-    stub_main();
-    for (;;) {}
-}
+/* Entry (`_start`) lives in entry.S — it sets up our stack before calling
+ * stub_main(), which never returns. */

@@ -9,8 +9,8 @@ CC=xtensa-lx106-elf-gcc
 OBJCOPY=xtensa-lx106-elf-objcopy
 NM=xtensa-lx106-elf-nm
 
-"$CC" -nostdlib -ffreestanding -mlongcalls -mtext-section-literals -Os -Wall -Wextra \
-      -fno-builtin -T stub.ld stub.c -o stub.elf
+"$CC" -nostdlib -ffreestanding -mabi=call0 -mlongcalls -mtext-section-literals -Os -Wall -Wextra \
+      -fno-builtin -T stub.ld entry.S stub.c -o stub.elf
 
 "$OBJCOPY" -O binary -j .text stub.elf text.bin
 "$OBJCOPY" -O binary -j .data stub.elf data.bin
