@@ -23,3 +23,25 @@ fn info_against_simulator_human() {
         .stdout(contains("ESP8266"))
         .stdout(contains("4MB"));
 }
+
+#[test]
+fn image_info_parses_crafted_header() {
+    let dir = tempdir_like();
+    let path = dir.join("fw.bin");
+    std::fs::write(&path, [0xE9u8, 0x02, 0x02, 0x40, 0x04, 0x00, 0x10, 0x40]).unwrap();
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["image-info", path.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(contains("Flash size: 4MB"))
+        .stdout(contains("Entry:      0x40100004"));
+}
+
+/// Minimal temp-dir helper (avoids an extra dev-dependency).
+fn tempdir_like() -> std::path::PathBuf {
+    let mut d = std::env::temp_dir();
+    d.push(format!("chipforge-test-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
