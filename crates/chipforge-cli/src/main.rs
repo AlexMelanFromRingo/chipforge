@@ -1,3 +1,26 @@
-fn main() {
-    println!("chipforge {}", env!("CARGO_PKG_VERSION"));
+mod cli;
+mod commands;
+mod image;
+
+use clap::Parser;
+use cli::{Cli, Command};
+
+fn main() -> anyhow::Result<()> {
+    let args = Cli::parse();
+    let level = match args.verbose {
+        0 => "warn",
+        1 => "info",
+        _ => "debug",
+    };
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new(level))
+        .with_writer(std::io::stderr)
+        .init();
+
+    match &args.command {
+        Command::Ports => commands::ports::run(args.json),
+        Command::Info => commands::info::run(&args),
+        Command::ImageInfo { file } => commands::image_info::run(file, args.json),
+        Command::Diff { a, b } => commands::diff::run(a, b, args.json),
+    }
 }
