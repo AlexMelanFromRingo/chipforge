@@ -107,3 +107,15 @@ fn backup_writes_full_image_and_sidecar() {
     assert!(json.contains("\"chip\": \"ESP8266\""));
     assert!(json.contains("\"flash_size\": \"4MB\""));
 }
+
+#[cfg(feature = "stub-gpl")]
+#[test]
+fn erase_region_runs_gate_and_succeeds() {
+    // --sim --stub: gate auto-backs-up to the default dir, then erases.
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["--sim", "--stub", "erase", "--region", "0x0:0x1000"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("Erased region"));
+}

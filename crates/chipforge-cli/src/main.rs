@@ -24,5 +24,8 @@ fn main() -> anyhow::Result<()> {
         Command::Diff { a, b } => commands::diff::run(a, b, args.json),
         Command::Dump { addr, size, out } => commands::dump::run(&args, *addr, *size, out),
         Command::Backup { out } => commands::backup::run(&args, out.as_deref()),
+        Command::Erase { region } => commands::erase::run(&args, region.as_deref()),
+        Command::Flash { file, addr } => commands::flash::run(&args, file, *addr),
+        Command::Verify { file, addr } => commands::verify::run(&args, file, *addr),
     }
 }

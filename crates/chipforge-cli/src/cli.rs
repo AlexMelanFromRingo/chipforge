@@ -55,6 +55,10 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub stub: bool,
 
+    /// Skip the automatic backup gate before write/erase (you assert a backup exists elsewhere).
+    #[arg(long, global = true)]
+    pub i_have_backup: bool,
+
     #[command(subcommand)]
     pub command: Command,
 }
@@ -88,5 +92,29 @@ pub enum Command {
     Backup {
         #[arg(short, long)]
         out: Option<std::path::PathBuf>,
+    },
+    /// Erase flash (whole chip, or a 4KB-aligned region "ADDR:LEN"). Requires --stub.
+    Erase {
+        /// Region to erase as ADDR:LEN (hex ok), e.g. 0x0:0x1000. Omit for whole chip.
+        #[arg(long)]
+        region: Option<String>,
+    },
+    /// Flash a binary image to the device (requires --stub).
+    Flash {
+        /// Path to the .bin file to flash.
+        #[arg(short, long)]
+        file: std::path::PathBuf,
+        /// Flash address (hex ok, default 0x0).
+        #[arg(long, value_parser = parse_u32, default_value_t = 0)]
+        addr: u32,
+    },
+    /// Verify flash contents against a binary file (requires --stub).
+    Verify {
+        /// Path to the .bin file to verify.
+        #[arg(short, long)]
+        file: std::path::PathBuf,
+        /// Flash address (hex ok, default 0x0).
+        #[arg(long, value_parser = parse_u32, default_value_t = 0)]
+        addr: u32,
     },
 }
