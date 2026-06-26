@@ -25,7 +25,9 @@ fn main() -> anyhow::Result<()> {
         Command::Dump { addr, size, out } => commands::dump::run(&args, *addr, *size, out),
         Command::Backup { out } => commands::backup::run(&args, out.as_deref()),
         Command::Erase { region } => commands::erase::run(&args, region.as_deref()),
-        Command::Flash { file, addr } => commands::flash::run(&args, file, *addr),
-        Command::Verify { file, addr } => commands::verify::run(&args, file, *addr),
+        Command::Flash { addr, file, no_compress, reboot } => {
+            commands::flash::run(&args, *addr, file, *no_compress, *reboot)
+        }
+        Command::Verify { addr, file } => commands::verify::run(&args, *addr, file),
     }
 }

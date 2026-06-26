@@ -99,22 +99,22 @@ pub enum Command {
         #[arg(long)]
         region: Option<String>,
     },
-    /// Flash a binary image to the device (requires --stub).
+    /// Write a binary to flash at ADDR (requires --stub; runs the backup gate first).
     Flash {
-        /// Path to the .bin file to flash.
-        #[arg(short, long)]
-        file: std::path::PathBuf,
-        /// Flash address (hex ok, default 0x0).
-        #[arg(long, value_parser = parse_u32, default_value_t = 0)]
+        #[arg(long, value_parser = parse_u32)]
         addr: u32,
+        file: std::path::PathBuf,
+        /// Write uncompressed (default compresses with deflate).
+        #[arg(long)]
+        no_compress: bool,
+        /// Reboot the chip into the app after a verified write.
+        #[arg(long)]
+        reboot: bool,
     },
-    /// Verify flash contents against a binary file (requires --stub).
+    /// Verify a flash region against a file by MD5 (requires --stub).
     Verify {
-        /// Path to the .bin file to verify.
-        #[arg(short, long)]
-        file: std::path::PathBuf,
-        /// Flash address (hex ok, default 0x0).
-        #[arg(long, value_parser = parse_u32, default_value_t = 0)]
+        #[arg(long, value_parser = parse_u32)]
         addr: u32,
+        file: std::path::PathBuf,
     },
 }
