@@ -187,7 +187,8 @@ impl Esp8266Sim {
             x if x == crate::command::op::FLASH_DEFL_END => {
                 let mut out = Vec::new();
                 let mut dec = ZlibDecoder::new(&self.defl_buf[..]);
-                dec.read_to_end(&mut out).expect("FLASH_DEFL_END: decompression failed");
+                dec.read_to_end(&mut out)
+                    .expect("FLASH_DEFL_END: decompression failed");
                 let tgt = self.defl_offset;
                 let end = (tgt + out.len()).min(self.flash.len());
                 if tgt < self.flash.len() {
@@ -330,10 +331,12 @@ mod tests {
             let n = sim.read(&mut buf).unwrap();
             assert!(n > 0, "no response");
             for &b in &buf[..n] {
-                if let Some(f) = dec.push(b) {
-                    if f.len() >= 2 && f[0] == 0x01 && f[1] == want {
-                        return crate::frame::parse_response(&f).unwrap();
-                    }
+                if let Some(f) = dec.push(b)
+                    && f.len() >= 2
+                    && f[0] == 0x01
+                    && f[1] == want
+                {
+                    return crate::frame::parse_response(&f).unwrap();
                 }
             }
         }
@@ -352,7 +355,8 @@ mod tests {
         let mut e = Vec::new();
         e.extend_from_slice(&0u32.to_le_bytes());
         e.extend_from_slice(&0x1000u32.to_le_bytes());
-        sim.write_all(&encode_request(op::ERASE_REGION, 0, &e)).unwrap();
+        sim.write_all(&encode_request(op::ERASE_REGION, 0, &e))
+            .unwrap();
         drain(&mut sim);
         // SPI_FLASH_MD5 over [0,0x1000) must equal md5 of 0xFF*0x1000
         let mut m = Vec::new();
@@ -360,9 +364,10 @@ mod tests {
         m.extend_from_slice(&0x1000u32.to_le_bytes());
         m.extend_from_slice(&0u32.to_le_bytes());
         m.extend_from_slice(&0u32.to_le_bytes());
-        sim.write_all(&encode_request(op::SPI_FLASH_MD5, 0, &m)).unwrap();
+        sim.write_all(&encode_request(op::SPI_FLASH_MD5, 0, &m))
+            .unwrap();
         let resp = read_one(&mut sim, op::SPI_FLASH_MD5);
-        let expected = md5::Md5::digest(&vec![0xFFu8; 0x1000]);
+        let expected = md5::Md5::digest(vec![0xFFu8; 0x1000]);
         assert_eq!(resp.data.as_slice(), expected.as_slice());
     }
 }

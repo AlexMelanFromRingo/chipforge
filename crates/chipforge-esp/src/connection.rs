@@ -98,7 +98,13 @@ impl<T: Transport> Connection<T> {
 
     /// Like [`Self::command`] but tolerates `max_idle_reads` consecutive empty
     /// reads — use for erase / flash-begin which can take tens of seconds.
-    pub fn command_timed(&mut self, op: u8, checksum: u8, data: &[u8], max_idle_reads: u32) -> Result<Response> {
+    pub fn command_timed(
+        &mut self,
+        op: u8,
+        checksum: u8,
+        data: &[u8],
+        max_idle_reads: u32,
+    ) -> Result<Response> {
         self.t.write_all(&encode_request(op, checksum, data))?;
         let r = self.read_matching_timed(op, max_idle_reads)?;
         if r.status != 0 {
@@ -253,7 +259,12 @@ mod tests {
         c.sync().unwrap();
         // a long-timeout READ_REG still works (budget just raises the ceiling)
         let v = c
-            .command_timed(crate::command::op::READ_REG, 0, &regs::CHIP_DETECT_MAGIC_REG_ADDR.to_le_bytes(), 600)
+            .command_timed(
+                crate::command::op::READ_REG,
+                0,
+                &regs::CHIP_DETECT_MAGIC_REG_ADDR.to_le_bytes(),
+                600,
+            )
             .unwrap();
         assert_eq!(v.value, regs::ESP8266_MAGIC);
     }
