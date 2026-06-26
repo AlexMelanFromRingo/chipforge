@@ -2,13 +2,13 @@
 
 A modular, transparent, safety-first flasher/dumper for ESP microcontroller boards.
 
-chipforge is built around three principles: **read before you write**, **fail loudly rather than silently**, and **no opaque magic**. Every protocol byte is documented and every decision is traceable. The 1.0 release is intentionally read-only, establishing the foundation before any write path ships.
+chipforge is built around three principles: **read before you write**, **fail loudly rather than silently**, and **no opaque magic**. Every protocol byte is documented and every decision is traceable. Write and erase operations are available from 1.2 and are always backup-gated and post-write MD5-verified.
 
 ## Why native-first?
 
 `espflash` (the esp-rs Rust ecosystem tool) targets the ESP32 family and has never supported the ESP8266 — the ESP8266 is not a supported Rust-on-chip target in that ecosystem. Any tool that wants to serve a NodeMCU V3 (ESP8266) from Rust must implement the ROM serial protocol itself. chipforge does exactly that. See [docs/research/03-tooling-prior-art.md](docs/research/03-tooling-prior-art.md) for the full prior-art survey.
 
-## Status — 1.1
+## Status — 1.2
 
 | Feature | Status | Notes |
 |---|:---:|---|
@@ -19,9 +19,11 @@ chipforge is built around three principles: **read before you write**, **fail lo
 | Compare two binary dumps (offline) | yes | `chipforge diff <a.bin> <b.bin>` |
 | Read / dump flash | **yes (with `--stub`)** | Requires opt-in GPL stub — see below |
 | Full verified backup | **yes (with `--stub`)** | Dual MD5 verified; `.json` sidecar — see below |
-| Flash write / erase | **no (1.2, gated on a verified backup)** | Will refuse to write without a verified backup on record |
+| Flash write | **yes (with `--stub`, backup-gated)** | Deflate by default; post-write MD5 verified — see below |
+| Erase (chip/region) | **yes (with `--stub`, backup-gated)** | Whole-chip or 4 KB-aligned region — see below |
+| Verify | **yes (with `--stub`)** | Compares flash region to file by MD5 |
 
-**Why is write gated on backup?** chipforge will refuse to erase or write until a verified backup of the current flash contents exists. This is a hard policy, not a soft warning.
+**Why is write/erase gated on backup?** Before any flash or erase operation, chipforge automatically reads the current flash MD5 and either reuses a matching backup in `~/.chipforge/backups/` or creates a fresh verified backup. Pass `--i-have-backup` to skip the gate (you receive a warning). This is a hard policy, not a soft warning.
 
 ### Fast backup (opt-in GPL stub)
 
@@ -32,7 +34,7 @@ Reading ESP8266 flash requires uploading a small stub to RAM first — the ROM b
 cargo build -p chipforge-cli --release --features stub-gpl
 ```
 
-Enabling `--features stub-gpl` makes **that build** GPL-2.0-or-later. The default build (no flag) stays MIT OR Apache-2.0. The stub runs entirely in RAM; flash is only read, never written.
+Enabling `--features stub-gpl` makes **that build** GPL-2.0-or-later. The default build (no flag) stays MIT OR Apache-2.0. The stub runs entirely in RAM.
 
 **Usage once built with stub:**
 ```
@@ -45,6 +47,27 @@ chipforge -p <PORT> --stub backup -o my-backup.bin
 
 # Dump a specific flash region
 chipforge -p <PORT> --stub dump --addr 0x0 --size 0x10000 -o region.bin
+```
+
+### Writing & the backup gate
+
+`flash` and `erase` require `--stub` (build with `--features stub-gpl`). Before any write or erase, chipforge runs the **auto backup gate**: it reads the current flash MD5, then either reuses a matching backup already in `~/.chipforge/backups/` or makes a fresh verified backup. Only after the gate passes does the write or erase proceed. Pass `--i-have-backup` to skip the gate — you receive a prominent warning.
+
+```
+# Write firmware (deflate-compressed by default, post-write MD5 verified, backup-gated)
+chipforge -p <PORT> --stub flash --addr 0x0 firmware.bin
+
+# Write without compression, then reboot
+chipforge -p <PORT> --stub flash --addr 0x0 fw.bin --no-compress --reboot
+
+# Erase whole chip (backup-gated)
+chipforge -p <PORT> --stub erase
+
+# Erase a 4 KB-aligned region (backup-gated)
+chipforge -p <PORT> --stub erase --region 0x3fc000:0x4000
+
+# Verify a flash region against a file (no gate — read-only)
+chipforge -p <PORT> --stub verify --addr 0x0 firmware.bin
 ```
 
 ## Install / build
@@ -98,7 +121,7 @@ chipforge diff before.bin after.bin
 |---|---|---|
 | `CHIPFORGE_PORT` | `-p / --port` | `/dev/ttyUSB0` or `COM6` |
 | `CHIPFORGE_BAUD` | `-b / --baud` | `115200` |
-| `CHIPFORGE_BACKEND` | `--backend` | `native` (only working option in 1.0) |
+| `CHIPFORGE_BACKEND` | `--backend` | `native` (supported backend; `espflash` is planned) |
 
 ### Global flags summary
 
@@ -106,7 +129,7 @@ chipforge diff before.bin after.bin
 |---|---|---|
 | `-p / --port` | auto-detect | Serial port |
 | `-b / --baud` | `115200` | Initial baud rate |
-| `--backend native\|espflash` | `native` | Protocol backend (only `native` works in 1.0) |
+| `--backend native\|espflash` | `native` | Protocol backend (`native` is supported; `espflash` is planned) |
 | `--json` | off | Emit machine-readable JSON |
 | `-v / --verbose` | off | Increase log verbosity (repeat for more) |
 
@@ -126,19 +149,19 @@ See [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardwa
 
 ## Safety
 
-- **No write or erase in 1.1.** The only flash operations are read-only (dump/backup via `--stub`). There is no write or erase code path in the codebase.
-- **Backup-before-write gate:** starting from 1.2, chipforge will refuse to write or erase unless a verified backup (content hash + metadata sidecar) of the current flash exists.
+- **Writes are stub-only, post-write MD5-verified, and backup-gated.** Flash write and erase require `--stub` (opt-in GPL build). Before any write or erase, chipforge runs the auto backup gate. After every write, the written region is read back and MD5-verified against the source.
+- **Backup-before-write gate:** chipforge automatically reads the current flash MD5 and reuses a matching backup in `~/.chipforge/backups/` or creates a fresh verified one before any write or erase. Pass `--i-have-backup` to skip with a warning.
 - **Flash-size guard:** write operations (1.2+) will refuse to write beyond the detected flash size.
 - **No silent failures:** every protocol error surfaces as a typed `Error` variant. chipforge never swallows a CRC mismatch or an unexpected response.
 
 ## Comparison
 
-| Feature | esptool.py | espflash | chipforge 1.1 |
+| Feature | esptool.py | espflash | chipforge 1.2 |
 |---|:---:|:---:|:---:|
 | ESP8266 support | yes | **no** | yes |
 | ESP32 family support | yes | yes | partial (future) |
 | Flash dump / backup | yes | yes | yes (with `--stub`) |
-| Flash write / erase | yes | yes | 1.2 (backup-gated) |
+| Flash write / erase | yes | yes | yes (backup-gated) |
 | Chip identify (offline-safe reads) | yes | yes | yes |
 | List ports + converter detect | yes | yes | yes |
 | Offline image-info inspect | yes | partial | yes |
