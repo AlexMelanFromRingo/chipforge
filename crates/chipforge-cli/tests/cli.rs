@@ -78,7 +78,9 @@ fn dump_with_stub_writes_region() {
     let out = tempdir_like().join("region.bin");
     Command::cargo_bin("chipforge")
         .unwrap()
-        .args(["--sim", "--stub", "dump", "--addr", "0x0", "--size", "0x2000", "-o"])
+        .args([
+            "--sim", "--stub", "dump", "--addr", "0x0", "--size", "0x2000", "-o",
+        ])
         .arg(&out)
         .assert()
         .success();

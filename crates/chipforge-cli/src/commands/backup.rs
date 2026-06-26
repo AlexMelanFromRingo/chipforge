@@ -1,7 +1,7 @@
 use crate::cli::Cli;
-use crate::commands::{open_programmer, CliProgress};
-use anyhow::{anyhow, bail, Context};
-use chipforge_core::{write_sidecar, BackupMetadata};
+use crate::commands::{CliProgress, open_programmer};
+use anyhow::{Context, anyhow, bail};
+use chipforge_core::{BackupMetadata, write_sidecar};
 use md5::{Digest, Md5};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -13,14 +13,23 @@ pub fn run(cli: &Cli, out: Option<&Path>) -> anyhow::Result<()> {
     let info = prog.chip_info()?;
     let size = info
         .flash_size
-        .ok_or_else(|| anyhow!("flash size unknown; backup needs --stub (build with --features stub-gpl)"))?
+        .ok_or_else(|| {
+            anyhow!("flash size unknown; backup needs --stub (build with --features stub-gpl)")
+        })?
         .bytes();
 
     let mac = info.mac.map(|m| m.to_string());
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let path = resolve_out(out, mac.as_deref(), now)?;
 
-    eprintln!("Backing up {} ({size} bytes) from {} ...", info.kind, info.flash_size.unwrap());
+    eprintln!(
+        "Backing up {} ({size} bytes) from {} ...",
+        info.kind,
+        info.flash_size.unwrap()
+    );
     let mut progress = CliProgress::new();
     let data = prog.read_flash(0, size, &mut progress)?; // device MD5 verified inside
 
@@ -48,7 +57,10 @@ pub fn run(cli: &Cli, out: Option<&Path>) -> anyhow::Result<()> {
         created_unix: now,
     };
     write_sidecar(&path, &meta)?;
-    println!("Backup OK ({size} bytes, MD5 verified) -> {}", path.display());
+    println!(
+        "Backup OK ({size} bytes, MD5 verified) -> {}",
+        path.display()
+    );
     println!("Metadata -> {}.json", path.display());
     Ok(())
 }

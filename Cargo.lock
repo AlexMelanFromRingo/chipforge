@@ -166,6 +166,7 @@ name = "chipforge-esp"
 version = "0.1.0"
 dependencies = [
  "chipforge-core",
+ "chipforge-esp-stub-gpl",
  "md-5",
  "tracing",
 ]

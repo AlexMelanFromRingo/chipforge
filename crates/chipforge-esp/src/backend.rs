@@ -15,7 +15,13 @@ pub struct NativeBackend<T: Transport, R: ResetStrategy> {
 
 impl<T: Transport, R: ResetStrategy> NativeBackend<T, R> {
     pub fn new(t: T, reset: R) -> Self {
-        Self { conn: Connection::new(t), reset, kind: None, use_stub: false, stub_loaded: false }
+        Self {
+            conn: Connection::new(t),
+            reset,
+            kind: None,
+            use_stub: false,
+            stub_loaded: false,
+        }
     }
 
     /// Enable uploading the flasher stub on connect (requires the `stub-gpl`
@@ -95,7 +101,9 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
 
     fn flash_md5(&mut self, addr: u32, len: u32) -> Result<[u8; 16]> {
         if !self.stub_loaded {
-            return Err(Error::Protocol("flash_md5 requires the stub loader (--stub)".into()));
+            return Err(Error::Protocol(
+                "flash_md5 requires the stub loader (--stub)".into(),
+            ));
         }
         crate::flash::flash_md5(&mut self.conn, addr, len)
     }
@@ -144,7 +152,10 @@ mod tests {
     fn connect_with_stub_then_read_and_verify() {
         use chipforge_core::NoopProgress;
         use md5::Digest;
-        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let reset = ClassicReset {
+            settle: Duration::ZERO,
+            boot: Duration::ZERO,
+        };
         let mut be = NativeBackend::new(Esp8266Sim::new(), reset).use_stub(true);
         be.connect().unwrap();
         let data = be.read_flash(0, 0x1000, &mut NoopProgress).unwrap();
@@ -156,7 +167,10 @@ mod tests {
     #[test]
     fn read_flash_without_stub_errs() {
         use chipforge_core::NoopProgress;
-        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let reset = ClassicReset {
+            settle: Duration::ZERO,
+            boot: Duration::ZERO,
+        };
         let mut be = NativeBackend::new(Esp8266Sim::new(), reset);
         be.connect().unwrap();
         assert!(be.read_flash(0, 16, &mut NoopProgress).is_err());

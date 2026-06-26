@@ -23,7 +23,10 @@ pub fn run(cli: &Cli) -> anyhow::Result<()> {
         let flash_hint = "(unknown — run with --stub to read flash id)";
         println!("Chip:        {}", info.kind);
         println!("MAC:         {}", mac.as_deref().unwrap_or("(unknown)"));
-        println!("Flash size:  {}", flash_size.as_deref().unwrap_or(flash_hint));
+        println!(
+            "Flash size:  {}",
+            flash_size.as_deref().unwrap_or(flash_hint)
+        );
         println!(
             "Flash JEDEC: {}",
             match &jedec {

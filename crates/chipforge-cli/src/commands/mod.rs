@@ -26,7 +26,9 @@ pub fn open_programmer(cli: &Cli) -> anyhow::Result<Box<dyn Programmer>> {
     let port = resolve_port(cli)?;
     let t = SerialTransport::open(&port, cli.baud)
         .with_context(|| format!("opening serial port {port}"))?;
-    Ok(Box::new(NativeBackend::new(t, ClassicReset::default()).use_stub(cli.stub)))
+    Ok(Box::new(
+        NativeBackend::new(t, ClassicReset::default()).use_stub(cli.stub),
+    ))
 }
 
 /// Pick the serial port: explicit `--port`, else the first detected converter.
@@ -68,7 +70,7 @@ impl ProgressSink for CliProgress {
     }
     fn advance(&mut self, by: u64) {
         self.done += by;
-        let pct = if self.total > 0 { self.done * 100 / self.total } else { 0 };
+        let pct = self.done * 100 / self.total.max(1);
         eprint!("\r  {}/{} bytes ({pct}%)   ", self.done, self.total);
         let _ = std::io::stderr().flush();
     }

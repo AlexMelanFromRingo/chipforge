@@ -40,7 +40,10 @@ pub fn read_flash_stub<T: Transport>(
 
     let digest = conn.read_raw_frame()?;
     if digest.len() != 16 {
-        return Err(Error::Protocol(format!("expected 16-byte MD5, got {}", digest.len())));
+        return Err(Error::Protocol(format!(
+            "expected 16-byte MD5, got {}",
+            digest.len()
+        )));
     }
     let computed = Md5::digest(&data);
     if computed.as_slice() != digest.as_slice() {
@@ -58,7 +61,10 @@ pub fn flash_md5<T: Transport>(conn: &mut Connection<T>, addr: u32, size: u32) -
     payload.extend_from_slice(&0u32.to_le_bytes());
     let r = conn.command(op::SPI_FLASH_MD5, 0, &payload)?;
     if r.data.len() != 16 {
-        return Err(Error::Protocol(format!("SPI_FLASH_MD5 response len {}", r.data.len())));
+        return Err(Error::Protocol(format!(
+            "SPI_FLASH_MD5 response len {}",
+            r.data.len()
+        )));
     }
     let mut out = [0u8; 16];
     out.copy_from_slice(&r.data);
@@ -76,7 +82,12 @@ mod tests {
     fn stubbed() -> Connection<Esp8266Sim> {
         let mut c = Connection::new(Esp8266Sim::new());
         c.sync().unwrap();
-        upload_stub(&mut c, 0x4010_d004, &[(0x4010_d000, vec![0; 8]), (0x3fff_acac, vec![0; 8])]).unwrap();
+        upload_stub(
+            &mut c,
+            0x4010_d004,
+            &[(0x4010_d000, vec![0; 8]), (0x3fff_acac, vec![0; 8])],
+        )
+        .unwrap();
         c
     }
 
