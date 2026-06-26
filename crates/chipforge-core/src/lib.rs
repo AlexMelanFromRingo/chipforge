@@ -10,3 +10,6 @@ pub use chip::{ChipInfo, ChipKind, FlashSize, Mac};
 
 pub mod converter;
 pub use converter::{detect_converter, list_ports, Converter, PortInfo, ResetKind};
+
+pub mod reset;
+pub use reset::{ClassicReset, ResetStrategy, UnixTightReset};
