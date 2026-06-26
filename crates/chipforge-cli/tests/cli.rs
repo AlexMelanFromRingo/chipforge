@@ -145,3 +145,29 @@ fn flash_then_verify_roundtrip() {
         .success()
         .stdout(predicates::str::contains("VERIFIED"));
 }
+
+#[cfg(feature = "stub-gpl")]
+#[test]
+fn flash_beyond_flash_size_is_refused() {
+    // sim reports 4MB; write 0x20 bytes near the very top so it overflows
+    let f = tempdir_like().join("oob.bin");
+    std::fs::write(&f, vec![0u8; 0x20]).unwrap();
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["--sim", "--stub", "flash", "--addr", "0x3FFFFF0"]) // 0x3FFFFF0 + 0x20 > 0x400000
+        .arg(&f)
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("beyond flash size"));
+}
+
+#[cfg(feature = "stub-gpl")]
+#[test]
+fn erase_region_beyond_flash_size_is_refused() {
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["--sim", "--stub", "erase", "--region", "0x3FFF000:0x2000"]) // exceeds 4MB
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("exceeds flash size"));
+}
