@@ -29,15 +29,23 @@ impl Transport for SerialTransport {
         self.port.write_all(data).map_err(Error::Io)
     }
     fn set_dtr(&mut self, level: bool) -> Result<()> {
-        self.port.write_data_terminal_ready(level).map_err(|e| Error::Serial(e.to_string()))
+        self.port
+            .write_data_terminal_ready(level)
+            .map_err(|e| Error::Serial(e.to_string()))
     }
     fn set_rts(&mut self, level: bool) -> Result<()> {
-        self.port.write_request_to_send(level).map_err(|e| Error::Serial(e.to_string()))
+        self.port
+            .write_request_to_send(level)
+            .map_err(|e| Error::Serial(e.to_string()))
     }
     fn set_baud(&mut self, baud: u32) -> Result<()> {
-        self.port.set_baud_rate(baud).map_err(|e| Error::Serial(e.to_string()))
+        self.port
+            .set_baud_rate(baud)
+            .map_err(|e| Error::Serial(e.to_string()))
     }
     fn flush_input(&mut self) -> Result<()> {
-        self.port.clear(serialport::ClearBuffer::Input).map_err(|e| Error::Serial(e.to_string()))
+        self.port
+            .clear(serialport::ClearBuffer::Input)
+            .map_err(|e| Error::Serial(e.to_string()))
     }
 }

@@ -29,7 +29,7 @@ pub fn encode_request(op: u8, checksum_val: u8, data: &[u8]) -> Vec<u8> {
 /// The SYNC request frame: payload `07 07 12 20` + 32 x `0x55`.
 pub fn sync_frame() -> Vec<u8> {
     let mut payload = vec![0x07, 0x07, 0x12, 0x20];
-    payload.extend(std::iter::repeat(0x55).take(32));
+    payload.extend(std::iter::repeat_n(0x55, 32));
     encode_request(op::SYNC, 0, &payload)
 }
 
@@ -51,9 +51,10 @@ mod tests {
     fn sync_frame_matches_reference_bytes() {
         // Reference (docs/research/01 §4): C0 00 08 24 00 00 00 00 00 07 07 12 20 55x32 C0
         let f = sync_frame();
-        let mut expected = vec![0xC0, 0x00, 0x08, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x07, 0x07, 0x12, 0x20];
-        expected.extend(std::iter::repeat(0x55).take(32));
+        let mut expected = vec![
+            0xC0, 0x00, 0x08, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x07, 0x12, 0x20,
+        ];
+        expected.extend(std::iter::repeat_n(0x55, 32));
         expected.push(0xC0);
         assert_eq!(f, expected);
     }

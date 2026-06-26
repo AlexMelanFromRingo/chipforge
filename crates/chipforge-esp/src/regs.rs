@@ -12,7 +12,7 @@ pub const OTP_MAC3: u32 = 0x3FF0_005C;
 
 /// SPI peripheral (ESP8266).
 pub const SPI_REG_BASE: u32 = 0x6000_0200;
-pub const SPI_CMD_REG: u32 = SPI_REG_BASE + 0x00;
+pub const SPI_CMD_REG: u32 = SPI_REG_BASE;
 pub const SPI_ADDR_REG: u32 = SPI_REG_BASE + 0x04;
 pub const SPI_USR_REG: u32 = SPI_REG_BASE + 0x1C;
 pub const SPI_USR1_REG: u32 = SPI_REG_BASE + 0x20;

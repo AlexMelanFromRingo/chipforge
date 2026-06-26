@@ -122,12 +122,18 @@ mod tests {
     #[test]
     fn esp8266_magic_detected() {
         assert_eq!(ChipKind::from_magic(0xFFF0_C101), ChipKind::Esp8266);
-        assert!(matches!(ChipKind::from_magic(0xDEAD), ChipKind::Unknown(0xDEAD)));
+        assert!(matches!(
+            ChipKind::from_magic(0xDEAD),
+            ChipKind::Unknown(0xDEAD)
+        ));
     }
 
     #[test]
     fn mac_formats_lowercase_colon() {
-        assert_eq!(Mac([0x5c, 0xcf, 0x7f, 0x01, 0x02, 0x03]).to_string(), "5c:cf:7f:01:02:03");
+        assert_eq!(
+            Mac([0x5c, 0xcf, 0x7f, 0x01, 0x02, 0x03]).to_string(),
+            "5c:cf:7f:01:02:03"
+        );
     }
 
     #[test]

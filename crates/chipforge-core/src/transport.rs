@@ -101,7 +101,10 @@ mod tests {
         t.set_dtr(true).unwrap();
         t.set_rts(false).unwrap();
         assert_eq!(t.written(), &[0xC0, 0x00]);
-        assert_eq!(t.line_events(), &[LineEvent::Dtr(true), LineEvent::Rts(false)]);
+        assert_eq!(
+            t.line_events(),
+            &[LineEvent::Dtr(true), LineEvent::Rts(false)]
+        );
     }
 
     #[test]

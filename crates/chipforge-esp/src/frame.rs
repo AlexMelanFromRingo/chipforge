@@ -13,10 +13,16 @@ pub struct Response {
 /// Parse an unframed response packet (already SLIP-decoded).
 pub fn parse_response(frame: &[u8]) -> Result<Response> {
     if frame.len() < 8 {
-        return Err(Error::Protocol(format!("response too short: {}", frame.len())));
+        return Err(Error::Protocol(format!(
+            "response too short: {}",
+            frame.len()
+        )));
     }
     if frame[0] != 0x01 {
-        return Err(Error::Protocol(format!("bad direction byte: 0x{:02x}", frame[0])));
+        return Err(Error::Protocol(format!(
+            "bad direction byte: 0x{:02x}",
+            frame[0]
+        )));
     }
     let op = frame[1];
     let size = u16::from_le_bytes([frame[2], frame[3]]) as usize;
@@ -34,7 +40,13 @@ pub fn parse_response(frame: &[u8]) -> Result<Response> {
     } else {
         (Vec::new(), 0, 0)
     };
-    Ok(Response { op, value, data, status, error })
+    Ok(Response {
+        op,
+        value,
+        data,
+        status,
+        error,
+    })
 }
 
 #[cfg(test)]

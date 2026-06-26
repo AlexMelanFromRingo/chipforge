@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 
 /// Parsed ESP8266 firmware image header (first 8 bytes).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,7 +45,14 @@ pub fn parse_header(bytes: &[u8]) -> Result<ImageHeader> {
         _ => "unknown",
     };
     let entry = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
-    Ok(ImageHeader { magic_ok, segments, flash_mode, flash_size, flash_freq, entry })
+    Ok(ImageHeader {
+        magic_ok,
+        segments,
+        flash_mode,
+        flash_size,
+        flash_freq,
+        entry,
+    })
 }
 
 #[cfg(test)]

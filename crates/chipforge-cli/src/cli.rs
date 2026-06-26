@@ -15,7 +15,13 @@ pub struct Cli {
     pub port: Option<String>,
 
     /// Baud rate for the initial connection.
-    #[arg(short, long, global = true, default_value_t = 115_200, env = "CHIPFORGE_BAUD")]
+    #[arg(
+        short,
+        long,
+        global = true,
+        default_value_t = 115_200,
+        env = "CHIPFORGE_BAUD"
+    )]
     pub baud: u32,
 
     /// Protocol backend.

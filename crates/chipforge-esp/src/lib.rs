@@ -1,11 +1,11 @@
 //! chipforge-esp: from-scratch Espressif serial bootloader protocol.
-pub mod slip;
+pub mod backend;
 pub mod command;
+pub mod connection;
 pub mod frame;
 pub mod regs;
-pub mod connection;
+pub mod slip;
 pub mod spi;
-pub mod backend;
 
 #[cfg(any(test, feature = "sim"))]
 pub mod sim;

@@ -19,10 +19,34 @@ pub struct Converter {
 }
 
 const KNOWN: &[Converter] = &[
-    Converter { name: "WCH CH340/CH341", vid: 0x1A86, pid: 0x7523, default_reset: ResetKind::Classic, max_baud: 460_800 },
-    Converter { name: "WCH CH9102/CH9102F", vid: 0x1A86, pid: 0x55D4, default_reset: ResetKind::Classic, max_baud: 921_600 },
-    Converter { name: "Silicon Labs CP210x", vid: 0x10C4, pid: 0xEA60, default_reset: ResetKind::Classic, max_baud: 921_600 },
-    Converter { name: "FTDI FT232R", vid: 0x0403, pid: 0x6001, default_reset: ResetKind::Classic, max_baud: 921_600 },
+    Converter {
+        name: "WCH CH340/CH341",
+        vid: 0x1A86,
+        pid: 0x7523,
+        default_reset: ResetKind::Classic,
+        max_baud: 460_800,
+    },
+    Converter {
+        name: "WCH CH9102/CH9102F",
+        vid: 0x1A86,
+        pid: 0x55D4,
+        default_reset: ResetKind::Classic,
+        max_baud: 921_600,
+    },
+    Converter {
+        name: "Silicon Labs CP210x",
+        vid: 0x10C4,
+        pid: 0xEA60,
+        default_reset: ResetKind::Classic,
+        max_baud: 921_600,
+    },
+    Converter {
+        name: "FTDI FT232R",
+        vid: 0x0403,
+        pid: 0x6001,
+        default_reset: ResetKind::Classic,
+        max_baud: 921_600,
+    },
 ];
 
 /// Look up a converter by USB VID/PID.
@@ -54,7 +78,13 @@ pub fn list_ports() -> Result<Vec<PortInfo>> {
             (Some(v), Some(d)) => detect_converter(v, d),
             _ => None,
         };
-        out.push(PortInfo { port_name: p.port_name, vid, pid, product, converter });
+        out.push(PortInfo {
+            port_name: p.port_name,
+            vid,
+            pid,
+            product,
+            converter,
+        });
     }
     Ok(out)
 }

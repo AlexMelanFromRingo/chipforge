@@ -4,17 +4,22 @@ pub mod info;
 pub mod ports;
 
 use crate::cli::{Backend, Cli};
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use chipforge_core::{ClassicReset, Programmer, SerialTransport};
-use chipforge_esp::{sim::Esp8266Sim, NativeBackend};
+use chipforge_esp::{NativeBackend, sim::Esp8266Sim};
 
 /// Build a connected-capable Programmer from CLI options (does not connect yet).
 pub fn open_programmer(cli: &Cli) -> anyhow::Result<Box<dyn Programmer>> {
     if cli.backend != Backend::Native {
-        return Err(anyhow!("only the native backend is available in this build (1.0)"));
+        return Err(anyhow!(
+            "only the native backend is available in this build (1.0)"
+        ));
     }
     if cli.sim {
-        return Ok(Box::new(NativeBackend::new(Esp8266Sim::new(), ClassicReset::default())));
+        return Ok(Box::new(NativeBackend::new(
+            Esp8266Sim::new(),
+            ClassicReset::default(),
+        )));
     }
     let port = resolve_port(cli)?;
     let t = SerialTransport::open(&port, cli.baud)

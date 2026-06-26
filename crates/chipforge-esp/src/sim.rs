@@ -2,7 +2,7 @@
 #![cfg(any(test, feature = "sim"))]
 
 use crate::regs;
-use crate::slip::{slip_encode, SlipDecoder};
+use crate::slip::{SlipDecoder, slip_encode};
 use chipforge_core::{Result, Transport};
 use std::collections::{HashMap, VecDeque};
 
@@ -27,7 +27,11 @@ impl Esp8266Sim {
         regs.insert(regs::OTP_MAC0, 0xEF00_0000);
         regs.insert(regs::OTP_MAC1, 0x0000_ABCD);
         regs.insert(regs::OTP_MAC3, 0x0000_0000);
-        Self { regs, out: VecDeque::new(), decoder: SlipDecoder::new() }
+        Self {
+            regs,
+            out: VecDeque::new(),
+            decoder: SlipDecoder::new(),
+        }
     }
 
     fn push_response(&mut self, op: u8, value: u32) {
@@ -46,7 +50,11 @@ impl Esp8266Sim {
         }
         let op = frame[1];
         let size = u16::from_le_bytes([frame[2], frame[3]]) as usize;
-        let data = if frame.len() >= 8 + size { &frame[8..8 + size] } else { &[] };
+        let data = if frame.len() >= 8 + size {
+            &frame[8..8 + size]
+        } else {
+            &[]
+        };
         match op {
             x if x == crate::command::op::SYNC => self.push_response(op, 0),
             x if x == crate::command::op::READ_REG => {
@@ -62,8 +70,8 @@ impl Esp8266Sim {
                 self.regs.insert(addr, (old & !mask) | (val & mask));
                 // On SPI command trigger, execute the pending spiflash command.
                 if addr == regs::SPI_CMD_REG && (val & regs::SPI_CMD_USR) != 0 {
-                    let cmd = (self.regs.get(&regs::SPI_USR2_REG).copied().unwrap_or(0)
-                        & 0xFF) as u8;
+                    let cmd =
+                        (self.regs.get(&regs::SPI_USR2_REG).copied().unwrap_or(0) & 0xFF) as u8;
                     if cmd == regs::FLASH_CMD_RDID {
                         // W25Q32: manufacturer 0xEF, memtype 0x40, capacity 0x16
                         self.regs.insert(regs::SPI_W0_REG, 0x0016_40EF);
@@ -128,10 +136,10 @@ mod tests {
             let n = sim.read(&mut buf).unwrap();
             assert!(n > 0, "sim produced no response");
             for &b in &buf[..n] {
-                if let Some(f) = dec.push(b) {
-                    if f[1] == op_expect {
-                        return parse_response(&f).unwrap();
-                    }
+                if let Some(f) = dec.push(b)
+                    && f[1] == op_expect
+                {
+                    return parse_response(&f).unwrap();
                 }
             }
         }
@@ -140,7 +148,11 @@ mod tests {
     #[test]
     fn read_reg_returns_chip_magic() {
         let mut sim = Esp8266Sim::new();
-        let req = encode_request(op::READ_REG, 0, &regs::CHIP_DETECT_MAGIC_REG_ADDR.to_le_bytes());
+        let req = encode_request(
+            op::READ_REG,
+            0,
+            &regs::CHIP_DETECT_MAGIC_REG_ADDR.to_le_bytes(),
+        );
         sim.write_all(&req).unwrap();
         let r = one_response(&mut sim, op::READ_REG);
         assert_eq!(r.value, regs::ESP8266_MAGIC);

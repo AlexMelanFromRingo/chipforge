@@ -1,7 +1,7 @@
 use crate::connection::Connection;
 use crate::{regs, spi};
 use chipforge_core::{
-    ChipInfo, ChipKind, Error, ProgressSink, Programmer, ResetStrategy, Result, Transport,
+    ChipInfo, ChipKind, Error, Programmer, ProgressSink, ResetStrategy, Result, Transport,
 };
 
 /// The from-scratch native ESP backend (read-only in 1.0).
@@ -13,7 +13,11 @@ pub struct NativeBackend<T: Transport, R: ResetStrategy> {
 
 impl<T: Transport, R: ResetStrategy> NativeBackend<T, R> {
     pub fn new(t: T, reset: R) -> Self {
-        Self { conn: Connection::new(t), reset, kind: None }
+        Self {
+            conn: Connection::new(t),
+            reset,
+            kind: None,
+        }
     }
 }
 
@@ -33,7 +37,9 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
     }
 
     fn chip_info(&mut self) -> Result<ChipInfo> {
-        let kind = self.kind.ok_or_else(|| Error::Protocol("not connected".into()))?;
+        let kind = self
+            .kind
+            .ok_or_else(|| Error::Protocol("not connected".into()))?;
         let mac = spi::read_mac(&mut self.conn).ok();
         let id = spi::flash_id(&mut self.conn)?;
         let flash_size = spi::flash_size_from_id(id);
@@ -46,7 +52,12 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
         })
     }
 
-    fn read_flash(&mut self, _addr: u32, _len: u32, _sink: &mut dyn ProgressSink) -> Result<Vec<u8>> {
+    fn read_flash(
+        &mut self,
+        _addr: u32,
+        _len: u32,
+        _sink: &mut dyn ProgressSink,
+    ) -> Result<Vec<u8>> {
         Err(Error::Protocol(
             "reading ESP8266 flash requires the stub loader (chipforge 1.1, run with --stub); \
              the ROM has no flash-read command"
@@ -67,7 +78,10 @@ mod tests {
     use std::time::Duration;
 
     fn backend() -> NativeBackend<Esp8266Sim, ClassicReset> {
-        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let reset = ClassicReset {
+            settle: Duration::ZERO,
+            boot: Duration::ZERO,
+        };
         NativeBackend::new(Esp8266Sim::new(), reset)
     }
 

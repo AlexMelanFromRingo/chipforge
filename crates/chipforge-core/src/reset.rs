@@ -19,7 +19,10 @@ pub struct ClassicReset {
 
 impl Default for ClassicReset {
     fn default() -> Self {
-        Self { settle: Duration::from_millis(50), boot: Duration::from_millis(100) }
+        Self {
+            settle: Duration::from_millis(50),
+            boot: Duration::from_millis(100),
+        }
     }
 }
 
@@ -52,7 +55,10 @@ pub struct UnixTightReset {
 
 impl Default for UnixTightReset {
     fn default() -> Self {
-        Self { settle: Duration::from_millis(50), boot: Duration::from_millis(100) }
+        Self {
+            settle: Duration::from_millis(50),
+            boot: Duration::from_millis(100),
+        }
     }
 }
 
@@ -81,7 +87,10 @@ mod tests {
     use crate::transport::{LineEvent, MockTransport};
 
     fn no_delay() -> ClassicReset {
-        ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO }
+        ClassicReset {
+            settle: Duration::ZERO,
+            boot: Duration::ZERO,
+        }
     }
 
     #[test]
@@ -104,6 +113,9 @@ mod tests {
     fn hard_reset_pulses_rts() {
         let mut t = MockTransport::new();
         no_delay().hard_reset(&mut t).unwrap();
-        assert_eq!(t.line_events(), &[LineEvent::Rts(true), LineEvent::Rts(false)]);
+        assert_eq!(
+            t.line_events(),
+            &[LineEvent::Rts(true), LineEvent::Rts(false)]
+        );
     }
 }

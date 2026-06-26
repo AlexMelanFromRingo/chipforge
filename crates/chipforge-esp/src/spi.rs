@@ -61,7 +61,7 @@ pub fn run_spiflash_command<T: Transport>(
         c.write_reg(regs::SPI_W0_REG, 0, 0xFFFF_FFFF, 0)?;
     } else {
         let mut padded = data.to_vec();
-        while padded.len() % 4 != 0 {
+        while !padded.len().is_multiple_of(4) {
             padded.push(0);
         }
         let mut reg = regs::SPI_W0_REG;
@@ -107,7 +107,11 @@ pub fn read_mac<T: Transport>(c: &mut Connection<T>) -> Result<Mac> {
     let mac1 = c.read_reg(regs::OTP_MAC1)?;
     let mac3 = c.read_reg(regs::OTP_MAC3)?;
     let oui = if mac3 != 0 {
-        [((mac3 >> 16) & 0xFF) as u8, ((mac3 >> 8) & 0xFF) as u8, (mac3 & 0xFF) as u8]
+        [
+            ((mac3 >> 16) & 0xFF) as u8,
+            ((mac3 >> 8) & 0xFF) as u8,
+            (mac3 & 0xFF) as u8,
+        ]
     } else if (mac1 >> 16) & 0xFF == 0 {
         [0x18, 0xFE, 0x34]
     } else if (mac1 >> 16) & 0xFF == 1 {

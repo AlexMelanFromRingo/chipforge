@@ -22,7 +22,10 @@ pub fn run(cli: &Cli) -> anyhow::Result<()> {
     } else {
         println!("Chip:        {}", info.kind);
         println!("MAC:         {}", mac.as_deref().unwrap_or("(unknown)"));
-        println!("Flash size:  {}", flash_size.as_deref().unwrap_or("(unknown)"));
+        println!(
+            "Flash size:  {}",
+            flash_size.as_deref().unwrap_or("(unknown)")
+        );
         println!("Flash JEDEC: {}", jedec.as_deref().unwrap_or("(unknown)"));
         println!("Features:    {}", info.features.join(", "));
     }

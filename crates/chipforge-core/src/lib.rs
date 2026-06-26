@@ -12,7 +12,7 @@ pub mod chip;
 pub use chip::{ChipInfo, ChipKind, FlashSize, Mac};
 
 pub mod converter;
-pub use converter::{detect_converter, list_ports, Converter, PortInfo, ResetKind};
+pub use converter::{Converter, PortInfo, ResetKind, detect_converter, list_ports};
 
 pub mod reset;
 pub use reset::{ClassicReset, ResetStrategy, UnixTightReset};
@@ -20,6 +20,6 @@ pub use reset::{ClassicReset, ResetStrategy, UnixTightReset};
 pub mod backup;
 pub mod programmer;
 pub mod progress;
-pub use backup::{write_sidecar, BackupMetadata};
+pub use backup::{BackupMetadata, write_sidecar};
 pub use programmer::Programmer;
 pub use progress::{NoopProgress, ProgressSink};

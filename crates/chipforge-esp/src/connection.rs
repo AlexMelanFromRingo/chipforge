@@ -1,5 +1,5 @@
 use crate::command::{encode_request, op, sync_frame};
-use crate::frame::{parse_response, Response};
+use crate::frame::{Response, parse_response};
 use crate::slip::SlipDecoder;
 use chipforge_core::{Error, Result, Transport};
 
@@ -11,7 +11,10 @@ pub struct Connection<T: Transport> {
 
 impl<T: Transport> Connection<T> {
     pub fn new(t: T) -> Self {
-        Self { t, decoder: SlipDecoder::new() }
+        Self {
+            t,
+            decoder: SlipDecoder::new(),
+        }
     }
 
     pub fn transport(&mut self) -> &mut T {
@@ -34,10 +37,12 @@ impl<T: Transport> Connection<T> {
             }
             idle = 0;
             for &b in &buf[..n] {
-                if let Some(frame) = self.decoder.push(b) {
-                    if frame.len() >= 2 && frame[0] == 0x01 && frame[1] == want_op {
-                        return parse_response(&frame);
-                    }
+                if let Some(frame) = self.decoder.push(b)
+                    && frame.len() >= 2
+                    && frame[0] == 0x01
+                    && frame[1] == want_op
+                {
+                    return parse_response(&frame);
                 }
             }
         }
@@ -105,7 +110,8 @@ mod tests {
     fn write_then_read_reg_roundtrips() {
         let mut c = Connection::new(Esp8266Sim::new());
         c.sync().unwrap();
-        c.write_reg(regs::SPI_USR2_REG, 0x1234_5678, 0xFFFF_FFFF, 0).unwrap();
+        c.write_reg(regs::SPI_USR2_REG, 0x1234_5678, 0xFFFF_FFFF, 0)
+            .unwrap();
         assert_eq!(c.read_reg(regs::SPI_USR2_REG).unwrap(), 0x1234_5678);
     }
 }
