@@ -7,6 +7,7 @@ use chipforge_core::{Error, Result, Transport};
 pub struct Connection<T: Transport> {
     t: T,
     decoder: SlipDecoder,
+    frame_buffer: Vec<Vec<u8>>,
 }
 
 impl<T: Transport> Connection<T> {
@@ -14,6 +15,7 @@ impl<T: Transport> Connection<T> {
         Self {
             t,
             decoder: SlipDecoder::new(),
+            frame_buffer: Vec::new(),
         }
     }
 
@@ -129,6 +131,11 @@ impl<T: Transport> Connection<T> {
 
     /// Read the next complete SLIP frame, unparsed.
     pub fn read_raw_frame(&mut self) -> Result<Vec<u8>> {
+        // If we have buffered frames, return one
+        if !self.frame_buffer.is_empty() {
+            return Ok(self.frame_buffer.remove(0));
+        }
+
         let mut buf = [0u8; 1024];
         let mut idle = 0;
         for _ in 0..8192 {
@@ -143,8 +150,13 @@ impl<T: Transport> Connection<T> {
             idle = 0;
             for &b in &buf[..n] {
                 if let Some(frame) = self.decoder.push(b) {
-                    return Ok(frame);
+                    // Buffer all frames
+                    self.frame_buffer.push(frame);
                 }
+            }
+            // If we have buffered frames, return one
+            if !self.frame_buffer.is_empty() {
+                return Ok(self.frame_buffer.remove(0));
             }
         }
         Err(Error::Timeout)
