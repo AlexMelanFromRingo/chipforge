@@ -20,13 +20,17 @@ pub fn run(cli: &Cli) -> anyhow::Result<()> {
             info.features,
         );
     } else {
+        let flash_hint = "(unknown — run with --stub to read flash id)";
         println!("Chip:        {}", info.kind);
         println!("MAC:         {}", mac.as_deref().unwrap_or("(unknown)"));
+        println!("Flash size:  {}", flash_size.as_deref().unwrap_or(flash_hint));
         println!(
-            "Flash size:  {}",
-            flash_size.as_deref().unwrap_or("(unknown)")
+            "Flash JEDEC: {}",
+            match &jedec {
+                Some(j) if j != "0x000000" => j.as_str(),
+                _ => flash_hint,
+            }
         );
-        println!("Flash JEDEC: {}", jedec.as_deref().unwrap_or("(unknown)"));
         println!("Features:    {}", info.features.join(", "));
     }
     Ok(())

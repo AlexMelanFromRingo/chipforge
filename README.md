@@ -8,20 +8,43 @@ chipforge is built around three principles: **read before you write**, **fail lo
 
 `espflash` (the esp-rs Rust ecosystem tool) targets the ESP32 family and has never supported the ESP8266 — the ESP8266 is not a supported Rust-on-chip target in that ecosystem. Any tool that wants to serve a NodeMCU V3 (ESP8266) from Rust must implement the ROM serial protocol itself. chipforge does exactly that. See [docs/research/03-tooling-prior-art.md](docs/research/03-tooling-prior-art.md) for the full prior-art survey.
 
-## Status — 1.0 (read-only)
+## Status — 1.1
 
-| Feature | 1.0 | Notes |
+| Feature | Status | Notes |
 |---|:---:|---|
 | List serial ports + detect converter | yes | `chipforge ports` |
 | Chip identify (kind, MAC, flash JEDEC id + size) | yes | `chipforge -p <PORT> info` |
 | Firmware image header inspection (offline) | yes | `chipforge image-info <fw.bin>` |
 | Compare two binary dumps (offline) | yes | `chipforge diff <a.bin> <b.bin>` |
-| Flash dump / backup | **no** | Requires stub loader — planned for 1.1 |
-| Flash write / erase | **no** | Planned for 1.2; gated on verified backup |
-
-**Why can't 1.0 dump flash?** The ESP8266 ROM bootloader has no flash-read command. Reading flash requires uploading a small stub to RAM first. That stub support is the primary goal of 1.1.
+| Read / dump flash | **yes (with `--stub`)** | Requires opt-in GPL stub — see below |
+| Full verified backup | **yes (with `--stub`)** | Dual MD5 verified; `.json` sidecar — see below |
+| Flash write / erase | **no (1.2, gated on a verified backup)** | Will refuse to write without a verified backup on record |
 
 **Why is write gated on backup?** chipforge will refuse to erase or write until a verified backup of the current flash contents exists. This is a hard policy, not a soft warning.
+
+### Fast backup (opt-in GPL stub)
+
+Reading ESP8266 flash requires uploading a small stub to RAM first — the ROM bootloader has no flash-read command. That stub is derived from Espressif's GPL-licensed flasher stub and lives in the **separate** crate `chipforge-esp-stub-gpl` (GPL-2.0-or-later), which is **not** a default workspace member and is **off by default**.
+
+**Build with stub support:**
+```
+cargo build -p chipforge-cli --release --features stub-gpl
+```
+
+Enabling `--features stub-gpl` makes **that build** GPL-2.0-or-later. The default build (no flag) stays MIT OR Apache-2.0. The stub runs entirely in RAM; flash is only read, never written.
+
+**Usage once built with stub:**
+```
+# Show flash size and JEDEC id (requires stub)
+chipforge -p <PORT> --stub info
+
+# Full flash backup — dual MD5 verified (device MD5 + local MD5), .json sidecar written
+chipforge -p <PORT> --stub backup
+chipforge -p <PORT> --stub backup -o my-backup.bin
+
+# Dump a specific flash region
+chipforge -p <PORT> --stub dump --addr 0x0 --size 0x10000 -o region.bin
+```
 
 ## Install / build
 
@@ -33,9 +56,9 @@ cargo build --release
 
 The binary is at `target/release/chipforge`. No extra dependencies are required on Linux or Windows; the serialport crate bundles what it needs.
 
-### License note on future stub support
+### License note on stub support
 
-The GPL-licensed Espressif flasher stub, required for flash dump in 1.1, will be isolated in a separate, optional, default-off crate. The three workspace crates (`chipforge-core`, `chipforge-esp`, `chipforge-cli`) are all MIT OR Apache-2.0.
+The GPL-licensed Espressif flasher stub is isolated in the separate, optional, default-off crate `chipforge-esp-stub-gpl`. The three core workspace crates (`chipforge-core`, `chipforge-esp`, `chipforge-cli`) are all MIT OR Apache-2.0. See the "Fast backup" subsection above for details.
 
 ## Quickstart
 
@@ -102,7 +125,7 @@ See [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardwa
 
 ## Safety
 
-- **1.0 is read-only.** There is no write or erase code path in the codebase.
+- **No write or erase in 1.1.** The only flash operations are read-only (dump/backup via `--stub`). There is no write or erase code path in the codebase.
 - **Backup-before-write gate:** starting from 1.2, chipforge will refuse to write or erase unless a verified backup (content hash + metadata sidecar) of the current flash exists.
 - **Flash-size guard:** write operations (1.2+) will refuse to write beyond the detected flash size.
 - **No silent failures:** every protocol error surfaces as a typed `Error` variant. chipforge never swallows a CRC mismatch or an unexpected response.
@@ -113,7 +136,7 @@ See [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardwa
 |---|:---:|:---:|:---:|
 | ESP8266 support | yes | **no** | yes |
 | ESP32 family support | yes | yes | partial (future) |
-| Flash dump / backup | yes | yes | 1.1 (stub required) |
+| Flash dump / backup | yes | yes | yes (with `--stub`) |
 | Flash write / erase | yes | yes | 1.2 (backup-gated) |
 | Chip identify (offline-safe reads) | yes | yes | yes |
 | List ports + converter detect | yes | yes | yes |
@@ -134,7 +157,7 @@ Licensed under either of:
 
 at your option.
 
-The optional stub loader crate (planned for 1.1), which incorporates GPL-licensed Espressif stub code, will be kept in a separate crate that is **not** a default workspace member and **not** linked unless you opt in.
+The optional stub loader crate `chipforge-esp-stub-gpl`, which incorporates GPL-licensed Espressif stub code, is a separate crate that is **not** a default workspace member and **not** linked unless you opt in with `--features stub-gpl`. Enabling that feature makes that build GPL-2.0-or-later; the default build stays MIT OR Apache-2.0.
 
 ## Further reading
 
