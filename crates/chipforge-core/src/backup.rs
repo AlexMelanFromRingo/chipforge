@@ -1,4 +1,4 @@
-use crate::{ProgressSink, Programmer, Result};
+use crate::{Programmer, ProgressSink, Result};
 use md5::Digest;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -65,7 +65,9 @@ pub fn perform_backup(
     let local: [u8; 16] = md5::Md5::digest(&data).into();
     let dev = prog.flash_md5(0, input.flash_bytes)?;
     if local != dev {
-        return Err(crate::Error::Verify("backup verify: device MD5 != local MD5".into()));
+        return Err(crate::Error::Verify(
+            "backup verify: device MD5 != local MD5".into(),
+        ));
     }
     std::fs::write(out, &data)?;
     let meta = BackupMetadata {
@@ -94,8 +96,12 @@ pub fn find_matching_backup(dir: &Path, md5_hex: &str, len: u32) -> Option<PathB
         if p.extension().and_then(|s| s.to_str()) != Some("json") {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&p) else { continue };
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+        let Ok(text) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
         let m = v.get("md5").and_then(|x| x.as_str());
         let l = v.get("len").and_then(|x| x.as_u64());
         if m == Some(md5_hex) && l == Some(len as u64) {
@@ -137,7 +143,11 @@ pub fn ensure_backup_gate(
         return Ok(GateOutcome::AlreadyBackedUp(p));
     }
     std::fs::create_dir_all(backups_dir)?;
-    let mac = input.mac.clone().unwrap_or_else(|| "unknown".into()).replace(':', "");
+    let mac = input
+        .mac
+        .clone()
+        .unwrap_or_else(|| "unknown".into())
+        .replace(':', "");
     let out = backups_dir.join(format!("{created_unix}-{mac}.bin"));
     perform_backup(prog, input, &out, created_unix, sink)?;
     Ok(GateOutcome::AutoBackedUp(out))
@@ -178,7 +188,7 @@ mod tests {
 #[cfg(test)]
 mod gate_tests {
     use super::*;
-    use crate::{ChipInfo, ChipKind, ProgressSink, Programmer, WriteOpts};
+    use crate::{ChipInfo, ChipKind, Programmer, ProgressSink, WriteOpts};
     use md5::{Digest, Md5};
 
     struct FakeProg {
@@ -197,7 +207,12 @@ mod gate_tests {
                 features: vec![],
             })
         }
-        fn read_flash(&mut self, addr: u32, len: u32, _s: &mut dyn ProgressSink) -> crate::Result<Vec<u8>> {
+        fn read_flash(
+            &mut self,
+            addr: u32,
+            len: u32,
+            _s: &mut dyn ProgressSink,
+        ) -> crate::Result<Vec<u8>> {
             let a = addr as usize;
             Ok(self.flash[a..a + len as usize].to_vec())
         }
@@ -205,7 +220,13 @@ mod gate_tests {
             let a = addr as usize;
             Ok(Md5::digest(&self.flash[a..a + len as usize]).into())
         }
-        fn write_flash(&mut self, _a: u32, _d: &[u8], _o: &WriteOpts, _s: &mut dyn ProgressSink) -> crate::Result<()> {
+        fn write_flash(
+            &mut self,
+            _a: u32,
+            _d: &[u8],
+            _o: &WriteOpts,
+            _s: &mut dyn ProgressSink,
+        ) -> crate::Result<()> {
             Ok(())
         }
         fn erase_flash(&mut self) -> crate::Result<()> {
@@ -238,7 +259,9 @@ mod gate_tests {
 
     #[test]
     fn gate_auto_backs_up_then_finds_it() {
-        let mut prog = FakeProg { flash: (0..4096u32).map(|i| (i % 251) as u8).collect() };
+        let mut prog = FakeProg {
+            flash: (0..4096u32).map(|i| (i % 251) as u8).collect(),
+        };
         let dir = tmpdir();
         let inp = input(4096);
         let mut sink = crate::NoopProgress;
@@ -252,7 +275,9 @@ mod gate_tests {
 
     #[test]
     fn gate_override_skips() {
-        let mut prog = FakeProg { flash: vec![0u8; 4096] };
+        let mut prog = FakeProg {
+            flash: vec![0u8; 4096],
+        };
         let dir = tmpdir();
         let mut sink = crate::NoopProgress;
         let o = ensure_backup_gate(&mut prog, &input(4096), &dir, 1, true, &mut sink).unwrap();

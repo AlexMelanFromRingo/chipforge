@@ -11,8 +11,8 @@ pub mod verify;
 use crate::cli::{Backend, Cli};
 use anyhow::{Context, anyhow};
 use chipforge_core::{
-    ensure_backup_gate, BackupInput, ChipInfo, ClassicReset, GateOutcome, Programmer, ProgressSink,
-    SerialTransport,
+    BackupInput, ChipInfo, ClassicReset, GateOutcome, Programmer, ProgressSink, SerialTransport,
+    ensure_backup_gate,
 };
 use chipforge_esp::{NativeBackend, sim::Esp8266Sim};
 use std::io::Write;
@@ -137,7 +137,10 @@ pub fn run_gate(
             )
         }
         GateOutcome::AutoBackedUp(p) => {
-            eprintln!("Backup gate: made a fresh verified backup at {}", p.display())
+            eprintln!(
+                "Backup gate: made a fresh verified backup at {}",
+                p.display()
+            )
         }
         GateOutcome::Overridden => {}
     }

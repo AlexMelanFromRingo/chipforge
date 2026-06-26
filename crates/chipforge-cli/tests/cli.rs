@@ -125,7 +125,11 @@ fn erase_region_runs_gate_and_succeeds() {
 fn flash_then_verify_roundtrip() {
     let f = tempdir_like().join("img.bin");
     // small image; sim flash is 4MB so addr 0 is fine
-    std::fs::write(&f, (0..0x1800u32).map(|i| (i % 251) as u8).collect::<Vec<u8>>()).unwrap();
+    std::fs::write(
+        &f,
+        (0..0x1800u32).map(|i| (i % 251) as u8).collect::<Vec<u8>>(),
+    )
+    .unwrap();
     Command::cargo_bin("chipforge")
         .unwrap()
         .args(["--sim", "--stub", "flash", "--addr", "0x0"])

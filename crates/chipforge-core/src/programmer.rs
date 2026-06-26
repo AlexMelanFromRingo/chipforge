@@ -9,7 +9,10 @@ pub struct WriteOpts {
 
 impl Default for WriteOpts {
     fn default() -> Self {
-        Self { compress: true, reboot: false }
+        Self {
+            compress: true,
+            reboot: false,
+        }
     }
 }
 
@@ -27,7 +30,13 @@ pub trait Programmer {
     /// Leave the bootloader and run the application.
     fn reset_run(&mut self) -> Result<()>;
     /// Write `data` to flash at `addr`; verifies and optionally reboots.
-    fn write_flash(&mut self, addr: u32, data: &[u8], opts: &WriteOpts, sink: &mut dyn ProgressSink) -> Result<()>;
+    fn write_flash(
+        &mut self,
+        addr: u32,
+        data: &[u8],
+        opts: &WriteOpts,
+        sink: &mut dyn ProgressSink,
+    ) -> Result<()>;
     /// Erase the entire flash.
     fn erase_flash(&mut self) -> Result<()>;
     /// Erase a 4 KB-aligned region.

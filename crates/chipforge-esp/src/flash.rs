@@ -79,7 +79,9 @@ pub fn erase_flash<T: Transport>(conn: &mut Connection<T>) -> Result<()> {
 
 /// Erase a 4 KB-aligned region (stub).
 pub fn erase_region<T: Transport>(conn: &mut Connection<T>, offset: u32, size: u32) -> Result<()> {
-    if offset % regs::FLASH_SECTOR_SIZE != 0 || size % regs::FLASH_SECTOR_SIZE != 0 {
+    if !offset.is_multiple_of(regs::FLASH_SECTOR_SIZE)
+        || !size.is_multiple_of(regs::FLASH_SECTOR_SIZE)
+    {
         return Err(Error::Protocol(format!(
             "erase region must be {}-byte aligned (offset 0x{offset:x}, size 0x{size:x})",
             regs::FLASH_SECTOR_SIZE
@@ -94,8 +96,8 @@ pub fn erase_region<T: Transport>(conn: &mut Connection<T>, offset: u32, size: u
 
 /// Zlib-compress an image (level 9), matching esptool's deflate write input.
 pub fn compress_image(data: &[u8]) -> Vec<u8> {
-    use flate2::write::ZlibEncoder;
     use flate2::Compression;
+    use flate2::write::ZlibEncoder;
     use std::io::Write;
     let mut e = ZlibEncoder::new(Vec::new(), Compression::new(9));
     e.write_all(data).expect("zlib write");
@@ -130,7 +132,11 @@ pub fn write_flash_raw<T: Transport>(
     conn.command_timed(op::FLASH_BEGIN, 0, &p, 300)?;
     sink.start(size as u64);
     for (seq, chunk) in data.chunks(regs::FLASH_WRITE_SIZE as usize).enumerate() {
-        conn.command(op::FLASH_DATA, checksum(chunk), &data_packet(chunk, seq as u32))?;
+        conn.command(
+            op::FLASH_DATA,
+            checksum(chunk),
+            &data_packet(chunk, seq as u32),
+        )?;
         sink.advance(chunk.len() as u64);
     }
     sink.finish();
@@ -157,7 +163,11 @@ pub fn write_flash_deflate<T: Transport>(
     conn.command_timed(op::FLASH_DEFL_BEGIN, 0, &p, 300)?;
     sink.start(comp.len() as u64);
     for (seq, chunk) in comp.chunks(regs::FLASH_WRITE_SIZE as usize).enumerate() {
-        conn.command(op::FLASH_DEFL_DATA, checksum(chunk), &data_packet(chunk, seq as u32))?;
+        conn.command(
+            op::FLASH_DEFL_DATA,
+            checksum(chunk),
+            &data_packet(chunk, seq as u32),
+        )?;
         sink.advance(chunk.len() as u64);
     }
     sink.finish();
@@ -241,7 +251,8 @@ mod tests {
             .take(0x2005)
             .collect();
         write_flash_deflate(&mut c, 0x1000, &payload, &mut NoopProgress).unwrap();
-        let back = read_flash_stub(&mut c, 0x1000, payload.len() as u32, &mut NoopProgress).unwrap();
+        let back =
+            read_flash_stub(&mut c, 0x1000, payload.len() as u32, &mut NoopProgress).unwrap();
         assert_eq!(back, payload);
     }
 }

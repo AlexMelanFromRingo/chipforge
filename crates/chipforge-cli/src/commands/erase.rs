@@ -25,7 +25,9 @@ pub fn run(cli: &Cli, region: Option<&str>) -> anyhow::Result<()> {
 }
 
 fn parse_region(s: &str) -> anyhow::Result<(u32, u32)> {
-    let (a, b) = s.split_once(':').ok_or_else(|| anyhow!("region must be ADDR:LEN"))?;
+    let (a, b) = s
+        .split_once(':')
+        .ok_or_else(|| anyhow!("region must be ADDR:LEN"))?;
     let off = crate::cli::parse_u32(a.trim()).map_err(|e| anyhow!(e))?;
     let len = crate::cli::parse_u32(b.trim()).map_err(|e| anyhow!(e))?;
     if off % 0x1000 != 0 || len % 0x1000 != 0 {

@@ -1,9 +1,10 @@
 use crate::connection::Connection;
 use crate::{regs, spi};
-use md5::Digest;
 use chipforge_core::{
-    ChipInfo, ChipKind, Error, Programmer, ProgressSink, ResetStrategy, Result, Transport, WriteOpts,
+    ChipInfo, ChipKind, Error, Programmer, ProgressSink, ResetStrategy, Result, Transport,
+    WriteOpts,
 };
+use md5::Digest;
 
 /// The from-scratch native ESP backend (read-only in 1.0).
 pub struct NativeBackend<T: Transport, R: ResetStrategy> {
@@ -113,7 +114,13 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
         self.reset.hard_reset(self.conn.transport())
     }
 
-    fn write_flash(&mut self, addr: u32, data: &[u8], opts: &WriteOpts, sink: &mut dyn ProgressSink) -> Result<()> {
+    fn write_flash(
+        &mut self,
+        addr: u32,
+        data: &[u8],
+        opts: &WriteOpts,
+        sink: &mut dyn ProgressSink,
+    ) -> Result<()> {
         if !self.stub_loaded {
             return Err(Error::Protocol(
                 "writing ESP8266 flash requires the stub loader; pass --stub (build with --features stub-gpl)".into(),
@@ -138,14 +145,18 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
 
     fn erase_flash(&mut self) -> Result<()> {
         if !self.stub_loaded {
-            return Err(Error::Protocol("erase requires the stub loader (--stub)".into()));
+            return Err(Error::Protocol(
+                "erase requires the stub loader (--stub)".into(),
+            ));
         }
         crate::flash::erase_flash(&mut self.conn)
     }
 
     fn erase_region(&mut self, offset: u32, size: u32) -> Result<()> {
         if !self.stub_loaded {
-            return Err(Error::Protocol("erase requires the stub loader (--stub)".into()));
+            return Err(Error::Protocol(
+                "erase requires the stub loader (--stub)".into(),
+            ));
         }
         crate::flash::erase_region(&mut self.conn, offset, size)
     }
@@ -218,12 +229,26 @@ mod tests {
     #[cfg(feature = "stub-gpl")]
     fn write_verify_and_erase_via_backend() {
         use chipforge_core::{NoopProgress, WriteOpts};
-        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let reset = ClassicReset {
+            settle: Duration::ZERO,
+            boot: Duration::ZERO,
+        };
         let mut be = NativeBackend::new(Esp8266Sim::new(), reset).use_stub(true);
         be.connect().unwrap();
         let img: Vec<u8> = (0..0x1800u32).map(|i| (i % 256) as u8).collect();
-        be.write_flash(0, &img, &WriteOpts { compress: true, reboot: false }, &mut NoopProgress).unwrap();
-        let back = be.read_flash(0, img.len() as u32, &mut NoopProgress).unwrap();
+        be.write_flash(
+            0,
+            &img,
+            &WriteOpts {
+                compress: true,
+                reboot: false,
+            },
+            &mut NoopProgress,
+        )
+        .unwrap();
+        let back = be
+            .read_flash(0, img.len() as u32, &mut NoopProgress)
+            .unwrap();
         assert_eq!(back, img);
         be.erase_region(0, 0x1000).unwrap();
         let erased = be.read_flash(0, 0x1000, &mut NoopProgress).unwrap();
@@ -233,9 +258,15 @@ mod tests {
     #[test]
     fn write_without_stub_errs() {
         use chipforge_core::{NoopProgress, WriteOpts};
-        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let reset = ClassicReset {
+            settle: Duration::ZERO,
+            boot: Duration::ZERO,
+        };
         let mut be = NativeBackend::new(Esp8266Sim::new(), reset);
         be.connect().unwrap();
-        assert!(be.write_flash(0, &[0u8; 4], &WriteOpts::default(), &mut NoopProgress).is_err());
+        assert!(
+            be.write_flash(0, &[0u8; 4], &WriteOpts::default(), &mut NoopProgress)
+                .is_err()
+        );
     }
 }

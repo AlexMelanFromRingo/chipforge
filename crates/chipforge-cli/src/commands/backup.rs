@@ -1,5 +1,5 @@
 use crate::cli::Cli;
-use crate::commands::{backup_input, backups_dir, now_unix, open_programmer, CliProgress};
+use crate::commands::{CliProgress, backup_input, backups_dir, now_unix, open_programmer};
 use chipforge_core::perform_backup;
 use std::path::Path;
 
@@ -15,12 +15,19 @@ pub fn run(cli: &Cli, out: Option<&Path>) -> anyhow::Result<()> {
         None => {
             let dir = backups_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let mac = input.mac.clone().unwrap_or_else(|| "unknown".into()).replace(':', "");
+            let mac = input
+                .mac
+                .clone()
+                .unwrap_or_else(|| "unknown".into())
+                .replace(':', "");
             dir.join(format!("{ts}-{mac}.bin"))
         }
     };
     let mut sink = CliProgress::new();
-    eprintln!("Backing up {} ({} bytes) ...", input.chip, input.flash_bytes);
+    eprintln!(
+        "Backing up {} ({} bytes) ...",
+        input.chip, input.flash_bytes
+    );
     perform_backup(&mut *prog, &input, &path, ts, &mut sink)?;
     println!(
         "Backup OK ({} bytes, MD5 verified) -> {}",

@@ -21,8 +21,8 @@ pub mod backup;
 pub mod programmer;
 pub mod progress;
 pub use backup::{
-    ensure_backup_gate, find_matching_backup, md5_hex, perform_backup, BackupInput, BackupMetadata,
-    GateOutcome, write_sidecar,
+    BackupInput, BackupMetadata, GateOutcome, ensure_backup_gate, find_matching_backup, md5_hex,
+    perform_backup, write_sidecar,
 };
 pub use programmer::{Programmer, WriteOpts};
 pub use progress::{NoopProgress, ProgressSink};
