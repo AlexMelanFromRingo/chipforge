@@ -1,0 +1,12 @@
+[package]
+name = "chipforge-espflash"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "espflash-backed ESP32-family Programmer backend for chipforge."
+
+[dependencies]
+chipforge-core.workspace = true
+espflash.workspace = true
+serialport.workspace = true
+md-5.workspace = true

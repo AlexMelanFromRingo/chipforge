@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/chipforge-core", "crates/chipforge-esp", "crates/chipforge-cli", "crates/chipforge-esp-stub-gpl"]
+members = ["crates/chipforge-core", "crates/chipforge-esp", "crates/chipforge-cli", "crates/chipforge-esp-stub-gpl", "crates/chipforge-espflash"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,8 @@ authors = ["Alex Melan"]
 chipforge-core = { path = "crates/chipforge-core" }
 chipforge-esp = { path = "crates/chipforge-esp" }
 chipforge-esp-stub-gpl = { path = "crates/chipforge-esp-stub-gpl" }
+chipforge-espflash = { path = "crates/chipforge-espflash" }
+espflash = { version = "4.4", default-features = false, features = ["serialport"] }
 base64 = "0.22"
 serialport = "4.9"
 clap = { version = "4.6", features = ["derive", "env"] }

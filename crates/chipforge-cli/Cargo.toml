@@ -18,9 +18,11 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 md-5.workspace = true
 dirs.workspace = true
+chipforge-espflash = { workspace = true, optional = true }
 
 [features]
 stub-gpl = ["chipforge-esp/stub-gpl"]
+backend-espflash = ["dep:chipforge-espflash"]
 
 [dev-dependencies]
 assert_cmd.workspace = true
