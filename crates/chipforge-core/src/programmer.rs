@@ -1,0 +1,14 @@
+use crate::{ChipInfo, ProgressSink, Result};
+
+/// High-level device operations the UI calls. This is the backend seam.
+/// 1.0 exposes the read-only subset; write/erase are added in a later increment.
+pub trait Programmer {
+    /// Reset into the bootloader, sync, and detect the chip.
+    fn connect(&mut self) -> Result<()>;
+    /// Identify the chip (kind, MAC, flash id/size, features).
+    fn chip_info(&mut self) -> Result<ChipInfo>;
+    /// Read `len` bytes of flash starting at `addr`.
+    fn read_flash(&mut self, addr: u32, len: u32, sink: &mut dyn ProgressSink) -> Result<Vec<u8>>;
+    /// Leave the bootloader and run the application.
+    fn reset_run(&mut self) -> Result<()>;
+}

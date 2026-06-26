@@ -13,3 +13,10 @@ pub use converter::{detect_converter, list_ports, Converter, PortInfo, ResetKind
 
 pub mod reset;
 pub use reset::{ClassicReset, ResetStrategy, UnixTightReset};
+
+pub mod backup;
+pub mod programmer;
+pub mod progress;
+pub use backup::{write_sidecar, BackupMetadata};
+pub use programmer::Programmer;
+pub use progress::{NoopProgress, ProgressSink};
