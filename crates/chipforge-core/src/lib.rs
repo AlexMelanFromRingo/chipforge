@@ -20,6 +20,9 @@ pub use reset::{ClassicReset, ResetStrategy, UnixTightReset};
 pub mod backup;
 pub mod programmer;
 pub mod progress;
-pub use backup::{BackupMetadata, write_sidecar};
+pub use backup::{
+    ensure_backup_gate, find_matching_backup, md5_hex, perform_backup, BackupInput, BackupMetadata,
+    GateOutcome, write_sidecar,
+};
 pub use programmer::{Programmer, WriteOpts};
 pub use progress::{NoopProgress, ProgressSink};
