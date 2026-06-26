@@ -18,7 +18,7 @@ pub enum Backend {
 }
 
 /// chipforge — modular flasher/dumper for microcontroller boards.
-#[derive(Debug, Parser)]
+#[derive(Debug, Clone, Parser)]
 #[command(name = "chipforge", version, about)]
 pub struct Cli {
     /// Serial port (e.g. COM6 or /dev/ttyUSB0). Auto-detected if omitted.
@@ -63,7 +63,7 @@ pub struct Cli {
     pub command: Command,
 }
 
-#[derive(Debug, Subcommand)]
+#[derive(Debug, Clone, Subcommand)]
 pub enum Command {
     /// List serial ports and detected USB-UART converters.
     Ports,

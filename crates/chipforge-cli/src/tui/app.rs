@@ -56,7 +56,9 @@ impl App {
     }
 
     pub fn selected_port_name(&self) -> Option<&str> {
-        self.ports.get(self.selected_port).map(|p| p.port_name.as_str())
+        self.ports
+            .get(self.selected_port)
+            .map(|p| p.port_name.as_str())
     }
 
     /// Pure key handling. Returns an Action to execute, if any.
@@ -73,14 +75,12 @@ impl App {
             }
             KeyCode::Up => self.move_selection(-1),
             KeyCode::Down => self.move_selection(1),
-            KeyCode::Enter => {
-                if !self.busy && self.focus == Focus::Menu {
-                    return Some(match self.menu_selected {
-                        0 => Action::Connect,
-                        1 => Action::Backup,
-                        _ => Action::Dump,
-                    });
-                }
+            KeyCode::Enter if !self.busy && self.focus == Focus::Menu => {
+                return Some(match self.menu_selected {
+                    0 => Action::Connect,
+                    1 => Action::Backup,
+                    _ => Action::Dump,
+                });
             }
             _ => {}
         }

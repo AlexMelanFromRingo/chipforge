@@ -1,15 +1,19 @@
 use crate::tui::app::{App, Focus};
+use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Gauge, List, ListItem, Paragraph, Wrap};
-use ratatui::Frame;
 
 /// Render the whole TUI for the current `App` state.
 pub fn render(frame: &mut Frame, app: &App) {
     let root = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Min(6), Constraint::Length(8)])
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Min(6),
+            Constraint::Length(8),
+        ])
         .split(frame.area());
 
     // Status line
@@ -36,7 +40,10 @@ pub fn render(frame: &mut Frame, app: &App) {
 
 fn sel_style(active: bool) -> Style {
     if active {
-        Style::default().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD)
+        Style::default()
+            .fg(Color::Black)
+            .bg(Color::Cyan)
+            .add_modifier(Modifier::BOLD)
     } else {
         Style::default()
     }
@@ -65,15 +72,29 @@ fn render_ports(frame: &mut Frame, app: &App, area: Rect) {
 
 fn render_device(frame: &mut Frame, app: &App, area: Rect) {
     let body = match &app.chip {
-        None => "Not connected.\nSelect a port, Tab to Actions, Enter 'Connect / Info'.".to_string(),
+        None => {
+            "Not connected.\nSelect a port, Tab to Actions, Enter 'Connect / Info'.".to_string()
+        }
         Some(c) => {
-            let mac = c.mac.map(|m| m.to_string()).unwrap_or_else(|| "(unknown)".into());
-            let fs = c.flash_size.map(|s| s.to_string()).unwrap_or_else(|| "(unknown — needs stub)".into());
-            format!("Chip:  {}\nMAC:   {mac}\nFlash: {fs}\nFeat:  {}", c.kind, c.features.join(", "))
+            let mac = c
+                .mac
+                .map(|m| m.to_string())
+                .unwrap_or_else(|| "(unknown)".into());
+            let fs = c
+                .flash_size
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "(unknown — needs stub)".into());
+            format!(
+                "Chip:  {}\nMAC:   {mac}\nFlash: {fs}\nFeat:  {}",
+                c.kind,
+                c.features.join(", ")
+            )
         }
     };
     frame.render_widget(
-        Paragraph::new(body).block(Block::bordered().title("Device")).wrap(Wrap { trim: true }),
+        Paragraph::new(body)
+            .block(Block::bordered().title("Device"))
+            .wrap(Wrap { trim: true }),
         area,
     );
 }
@@ -95,15 +116,34 @@ fn render_bottom(frame: &mut Frame, app: &App, area: Rect) {
         .constraints([Constraint::Min(3), Constraint::Length(3)])
         .split(area);
 
-    let tail = app.log.iter().rev().take(rows[0].height.saturating_sub(2) as usize).rev();
+    let tail = app
+        .log
+        .iter()
+        .rev()
+        .take(rows[0].height.saturating_sub(2) as usize)
+        .rev();
     let lines: Vec<Line> = tail.map(|l| Line::from(l.clone())).collect();
-    frame.render_widget(Paragraph::new(lines).block(Block::bordered().title("Log")), rows[0]);
+    frame.render_widget(
+        Paragraph::new(lines).block(Block::bordered().title("Log")),
+        rows[0],
+    );
 
     let (done, total) = app.progress.unwrap_or((0, 0));
-    let ratio = if total > 0 { (done as f64 / total as f64).clamp(0.0, 1.0) } else { 0.0 };
-    let label = if total > 0 { format!("{done}/{total}") } else { "idle".into() };
+    let ratio = if total > 0 {
+        (done as f64 / total as f64).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let label = if total > 0 {
+        format!("{done}/{total}")
+    } else {
+        "idle".into()
+    };
     frame.render_widget(
-        Gauge::default().block(Block::bordered().title("Progress")).ratio(ratio).label(label),
+        Gauge::default()
+            .block(Block::bordered().title("Progress"))
+            .ratio(ratio)
+            .label(label),
         rows[1],
     );
 }
@@ -113,9 +153,9 @@ mod tests {
     use super::*;
     use crate::tui::app::App;
     use chipforge_core::{ChipInfo, ChipKind, FlashSize, Mac, PortInfo};
+    use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use ratatui::buffer::Buffer;
-    use ratatui::Terminal;
 
     fn buf_text(buf: &Buffer) -> String {
         let area = *buf.area();

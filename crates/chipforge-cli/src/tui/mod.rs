@@ -5,9 +5,9 @@ pub mod ui;
 use crate::cli::Cli;
 use crate::commands::{backup_input, backups_dir, now_unix, open_programmer};
 use app::{Action, App};
-use chipforge_core::{ensure_backup_gate, GateOutcome, ProgressSink};
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use chipforge_core::{GateOutcome, ProgressSink, ensure_backup_gate};
 use ratatui::DefaultTerminal;
+use ratatui::crossterm::event::{self, Event, KeyEventKind};
 use std::time::Duration;
 
 /// A ProgressSink that updates the App and redraws the terminal between chunks.
@@ -51,14 +51,12 @@ pub fn run(cli: &Cli) -> anyhow::Result<()> {
             if app.should_quit {
                 break;
             }
-            if event::poll(Duration::from_millis(150))? {
-                if let Event::Key(k) = event::read()? {
-                    if k.kind == KeyEventKind::Press {
-                        if let Some(action) = app.on_key(k) {
-                            execute(cli, &mut app, &mut terminal, action);
-                        }
-                    }
-                }
+            if event::poll(Duration::from_millis(150))?
+                && let Event::Key(k) = event::read()?
+                && k.kind == KeyEventKind::Press
+                && let Some(action) = app.on_key(k)
+            {
+                execute(cli, &mut app, &mut terminal, action);
             }
         }
         Ok(())
@@ -93,8 +91,20 @@ fn execute(cli: &Cli, app: &mut App, term: &mut DefaultTerminal, action: Action)
     app.status = "Done. q quits, Tab switches panes.".into();
 }
 
-fn try_execute(cli: &Cli, app: &mut App, term: &mut DefaultTerminal, action: Action) -> anyhow::Result<()> {
-    let mut prog = open_programmer(cli)?;
+fn try_execute(
+    cli: &Cli,
+    app: &mut App,
+    term: &mut DefaultTerminal,
+    action: Action,
+) -> anyhow::Result<()> {
+    // Honor the port selected in the TUI list (real hardware only; --sim ignores it).
+    let mut effective = cli.clone();
+    if !cli.sim
+        && let Some(port) = app.selected_port_name()
+    {
+        effective.port = Some(port.to_string());
+    }
+    let mut prog = open_programmer(&effective)?;
     prog.connect()?;
     let info = prog.chip_info()?;
     app.chip = Some(info.clone());
@@ -106,11 +116,22 @@ fn try_execute(cli: &Cli, app: &mut App, term: &mut DefaultTerminal, action: Act
             let dir = backups_dir()?;
             let outcome = {
                 let mut p = TuiProgress { app, term };
-                ensure_backup_gate(&mut *prog, &input, &dir, now_unix(), cli.i_have_backup, &mut p)?
+                ensure_backup_gate(
+                    &mut *prog,
+                    &input,
+                    &dir,
+                    now_unix(),
+                    cli.i_have_backup,
+                    &mut p,
+                )?
             };
             match outcome {
-                GateOutcome::AlreadyBackedUp(p) => app.log_line(format!("backup exists: {}", p.display())),
-                GateOutcome::AutoBackedUp(p) => app.log_line(format!("backup written: {}", p.display())),
+                GateOutcome::AlreadyBackedUp(p) => {
+                    app.log_line(format!("backup exists: {}", p.display()))
+                }
+                GateOutcome::AutoBackedUp(p) => {
+                    app.log_line(format!("backup written: {}", p.display()))
+                }
                 GateOutcome::Overridden => app.log_line("backup gate overridden".to_string()),
             }
         }
