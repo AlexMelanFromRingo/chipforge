@@ -71,6 +71,27 @@ pub fn flash_md5<T: Transport>(conn: &mut Connection<T>, addr: u32, size: u32) -
     Ok(out)
 }
 
+/// Whole-chip erase (stub). Long timeout — chip erase can take tens of seconds.
+pub fn erase_flash<T: Transport>(conn: &mut Connection<T>) -> Result<()> {
+    conn.command_timed(op::ERASE_FLASH, 0, &[], 600)?;
+    Ok(())
+}
+
+/// Erase a 4 KB-aligned region (stub).
+pub fn erase_region<T: Transport>(conn: &mut Connection<T>, offset: u32, size: u32) -> Result<()> {
+    if offset % regs::FLASH_SECTOR_SIZE != 0 || size % regs::FLASH_SECTOR_SIZE != 0 {
+        return Err(Error::Protocol(format!(
+            "erase region must be {}-byte aligned (offset 0x{offset:x}, size 0x{size:x})",
+            regs::FLASH_SECTOR_SIZE
+        )));
+    }
+    let mut p = Vec::with_capacity(8);
+    p.extend_from_slice(&offset.to_le_bytes());
+    p.extend_from_slice(&size.to_le_bytes());
+    conn.command_timed(op::ERASE_REGION, 0, &p, 300)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,5 +131,20 @@ mod tests {
         let data = read_flash_stub(&mut c, 0, len, &mut NoopProgress).unwrap();
         let dev = flash_md5(&mut c, 0, len).unwrap();
         assert_eq!(Md5::digest(&data).as_slice(), &dev);
+    }
+
+    #[test]
+    fn erase_region_then_read_is_ff() {
+        let mut c = stubbed();
+        erase_region(&mut c, 0, 0x1000).unwrap();
+        let data = read_flash_stub(&mut c, 0, 0x1000, &mut NoopProgress).unwrap();
+        assert!(data.iter().all(|&b| b == 0xFF));
+    }
+
+    #[test]
+    fn erase_region_rejects_unaligned() {
+        let mut c = stubbed();
+        assert!(erase_region(&mut c, 1, 0x1000).is_err());
+        assert!(erase_region(&mut c, 0, 0x800).is_err());
     }
 }
