@@ -117,11 +117,17 @@ chipforge/                       (workspace root; package renamed from esp3286-.
   (pure ROM). Ships ESP8266 first; broadens toward full esptool parity (ESP32 ROM
   read, deflate) in later increments. This is the path to the user's real device.
 
-  **ESP8266 flash-read reality (verified):** the ESP8266 ROM has no flash-read
-  command (only ESP32 ROM implements `READ_FLASH_SLOW`; checked esptool 4.7.0 &
-  5.3.0). Pure-ROM reads go through the SPI peripheral 4 bytes per transaction —
-  fine for ids/MAC/flash-id/header/small regions, impractical for a full 4 MB
-  backup (hours). A full backup needs a **stub** (`READ_FLASH 0xD2`). To preserve
+  **ESP8266 flash-read reality (verified against esptool 4.7.0 & 5.3.0):** the
+  ESP8266 ROM has **no** flash-read command (only ESP32 ROM implements
+  `READ_FLASH_SLOW`). Worse, the ROM `run_spiflash_command` path on ESP8266 does
+  not configure the SPI address-length register (esptool's ESP8266 branch only
+  sets MOSI/MISO bit-lengths), so **addressed** flash reads (`0x03`) are not
+  supported either — this is precisely why esptool never implemented an ESP8266
+  ROM read. Therefore, over pure ROM the native backend can reliably do only
+  **non-addressed** SPI commands: chip detect (`READ_REG` magic), MAC
+  (`READ_REG` OTP), flash JEDEC id + size (RDID `0x9F`), flash status (RDSR).
+  **Reading any flash content — even one byte — requires a stub** (`READ_FLASH
+  0xD2`). To preserve
   the project owner's freedom to relicense/close the code, the stub is **never**
   bundled into the permissive crates:
 
