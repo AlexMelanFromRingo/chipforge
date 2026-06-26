@@ -9,6 +9,8 @@ pub trait Programmer {
     fn chip_info(&mut self) -> Result<ChipInfo>;
     /// Read `len` bytes of flash starting at `addr`.
     fn read_flash(&mut self, addr: u32, len: u32, sink: &mut dyn ProgressSink) -> Result<Vec<u8>>;
+    /// MD5 of a flash region (device-computed). Read-only.
+    fn flash_md5(&mut self, addr: u32, len: u32) -> Result<[u8; 16]>;
     /// Leave the bootloader and run the application.
     fn reset_run(&mut self) -> Result<()>;
 }

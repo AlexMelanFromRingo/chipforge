@@ -6,8 +6,10 @@ license.workspace = true
 
 [features]
 sim = []
+stub-gpl = ["dep:chipforge-esp-stub-gpl"]
 
 [dependencies]
 chipforge-core.workspace = true
+chipforge-esp-stub-gpl = { workspace = true, optional = true }
 md-5.workspace = true
 tracing.workspace = true

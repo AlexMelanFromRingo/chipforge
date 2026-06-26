@@ -9,15 +9,20 @@ pub struct NativeBackend<T: Transport, R: ResetStrategy> {
     conn: Connection<T>,
     reset: R,
     kind: Option<ChipKind>,
+    use_stub: bool,
+    stub_loaded: bool,
 }
 
 impl<T: Transport, R: ResetStrategy> NativeBackend<T, R> {
     pub fn new(t: T, reset: R) -> Self {
-        Self {
-            conn: Connection::new(t),
-            reset,
-            kind: None,
-        }
+        Self { conn: Connection::new(t), reset, kind: None, use_stub: false, stub_loaded: false }
+    }
+
+    /// Enable uploading the flasher stub on connect (requires the `stub-gpl`
+    /// feature at build time).
+    pub fn use_stub(mut self, yes: bool) -> Self {
+        self.use_stub = yes;
+        self
     }
 }
 
@@ -42,6 +47,22 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
             )));
         }
         self.kind = Some(kind);
+        if self.use_stub {
+            #[cfg(feature = "stub-gpl")]
+            {
+                let img = chipforge_esp_stub_gpl::esp8266_stub();
+                crate::stub::upload_stub(&mut self.conn, img.entry, &img.segments)?;
+                self.stub_loaded = true;
+            }
+            #[cfg(not(feature = "stub-gpl"))]
+            {
+                return Err(Error::Protocol(
+                    "stub requested but this build lacks the 'stub-gpl' feature; \
+                     rebuild with --features stub-gpl"
+                        .into(),
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -61,17 +82,22 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
         })
     }
 
-    fn read_flash(
-        &mut self,
-        _addr: u32,
-        _len: u32,
-        _sink: &mut dyn ProgressSink,
-    ) -> Result<Vec<u8>> {
-        Err(Error::Protocol(
-            "reading ESP8266 flash requires the stub loader (chipforge 1.1, run with --stub); \
-             the ROM has no flash-read command"
-                .into(),
-        ))
+    fn read_flash(&mut self, addr: u32, len: u32, sink: &mut dyn ProgressSink) -> Result<Vec<u8>> {
+        if !self.stub_loaded {
+            return Err(Error::Protocol(
+                "reading ESP8266 flash requires the stub loader; pass --stub \
+                 (build with --features stub-gpl)"
+                    .into(),
+            ));
+        }
+        crate::flash::read_flash_stub(&mut self.conn, addr, len, sink)
+    }
+
+    fn flash_md5(&mut self, addr: u32, len: u32) -> Result<[u8; 16]> {
+        if !self.stub_loaded {
+            return Err(Error::Protocol("flash_md5 requires the stub loader (--stub)".into()));
+        }
+        crate::flash::flash_md5(&mut self.conn, addr, len)
     }
 
     fn reset_run(&mut self) -> Result<()> {
@@ -111,5 +137,28 @@ mod tests {
         be.connect().unwrap();
         let err = be.read_flash(0, 16, &mut NoopProgress).unwrap_err();
         assert!(err.to_string().contains("stub"));
+    }
+
+    #[test]
+    #[cfg(feature = "stub-gpl")]
+    fn connect_with_stub_then_read_and_verify() {
+        use chipforge_core::NoopProgress;
+        use md5::Digest;
+        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let mut be = NativeBackend::new(Esp8266Sim::new(), reset).use_stub(true);
+        be.connect().unwrap();
+        let data = be.read_flash(0, 0x1000, &mut NoopProgress).unwrap();
+        assert_eq!(data.len(), 0x1000);
+        let dev = be.flash_md5(0, 0x1000).unwrap();
+        assert_eq!(md5::Md5::digest(&data).as_slice(), &dev);
+    }
+
+    #[test]
+    fn read_flash_without_stub_errs() {
+        use chipforge_core::NoopProgress;
+        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let mut be = NativeBackend::new(Esp8266Sim::new(), reset);
+        be.connect().unwrap();
+        assert!(be.read_flash(0, 16, &mut NoopProgress).is_err());
     }
 }
