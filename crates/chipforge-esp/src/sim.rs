@@ -4,8 +4,10 @@
 use crate::regs;
 use crate::slip::{SlipDecoder, slip_encode};
 use chipforge_core::{Result, Transport};
+use flate2::read::ZlibDecoder;
 use md5::Digest;
 use std::collections::{HashMap, VecDeque};
+use std::io::Read;
 
 /// A fake ESP8266 ROM bootloader that speaks the serial protocol in-process.
 pub struct Esp8266Sim {
@@ -14,6 +16,9 @@ pub struct Esp8266Sim {
     decoder: SlipDecoder,
     stub_mode: bool,
     flash: Vec<u8>,
+    flash_write_offset: usize,
+    defl_offset: usize,
+    defl_buf: Vec<u8>,
 }
 
 impl Default for Esp8266Sim {
@@ -37,6 +42,9 @@ impl Esp8266Sim {
             decoder: SlipDecoder::new(),
             stub_mode: false,
             flash,
+            flash_write_offset: 0,
+            defl_offset: 0,
+            defl_buf: Vec::new(),
         }
     }
 
@@ -142,6 +150,70 @@ impl Esp8266Sim {
                 let digest = md5::Md5::digest(&region);
                 self.push_raw(&digest);
             }
+            x if x == crate::command::op::FLASH_BEGIN => {
+                if data.len() >= 16 {
+                    self.flash_write_offset =
+                        u32::from_le_bytes([data[12], data[13], data[14], data[15]]) as usize;
+                }
+                self.push_response(op, 0);
+            }
+            x if x == crate::command::op::FLASH_DATA => {
+                if data.len() >= 16 {
+                    let seq = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as usize;
+                    let payload = &data[16..];
+                    let tgt = self.flash_write_offset + seq * regs::FLASH_WRITE_SIZE as usize;
+                    let end = (tgt + payload.len()).min(self.flash.len());
+                    if tgt < self.flash.len() {
+                        self.flash[tgt..end].copy_from_slice(&payload[..end - tgt]);
+                    }
+                }
+                self.push_response(op, 0);
+            }
+            x if x == crate::command::op::FLASH_END => self.push_response(op, 0),
+            x if x == crate::command::op::FLASH_DEFL_BEGIN => {
+                if data.len() >= 16 {
+                    self.defl_offset =
+                        u32::from_le_bytes([data[12], data[13], data[14], data[15]]) as usize;
+                }
+                self.defl_buf.clear();
+                self.push_response(op, 0);
+            }
+            x if x == crate::command::op::FLASH_DEFL_DATA => {
+                if data.len() >= 16 {
+                    self.defl_buf.extend_from_slice(&data[16..]);
+                }
+                self.push_response(op, 0);
+            }
+            x if x == crate::command::op::FLASH_DEFL_END => {
+                let mut out = Vec::new();
+                let mut dec = ZlibDecoder::new(&self.defl_buf[..]);
+                let _ = dec.read_to_end(&mut out);
+                let tgt = self.defl_offset;
+                let end = (tgt + out.len()).min(self.flash.len());
+                if tgt < self.flash.len() {
+                    self.flash[tgt..end].copy_from_slice(&out[..end - tgt]);
+                }
+                self.push_response(op, 0);
+            }
+            x if x == crate::command::op::ERASE_FLASH => {
+                for b in self.flash.iter_mut() {
+                    *b = 0xFF;
+                }
+                self.push_response(op, 0);
+            }
+            x if x == crate::command::op::ERASE_REGION => {
+                if data.len() >= 8 {
+                    let off = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) as usize;
+                    let sz = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as usize;
+                    let end = (off + sz).min(self.flash.len());
+                    if off < self.flash.len() {
+                        for b in &mut self.flash[off..end] {
+                            *b = 0xFF;
+                        }
+                    }
+                }
+                self.push_response(op, 0);
+            }
             _ => {}
         }
     }
@@ -244,5 +316,53 @@ mod tests {
         }
         assert!(frames.iter().any(|f| f == b"OHAI"));
         assert!(sim.stub_mode());
+    }
+
+    fn drain(sim: &mut Esp8266Sim) {
+        let mut buf = [0u8; 256];
+        while sim.read(&mut buf).unwrap() > 0 {}
+    }
+
+    fn read_one(sim: &mut Esp8266Sim, want: u8) -> crate::frame::Response {
+        let mut dec = SlipDecoder::new();
+        let mut buf = [0u8; 256];
+        loop {
+            let n = sim.read(&mut buf).unwrap();
+            assert!(n > 0, "no response");
+            for &b in &buf[..n] {
+                if let Some(f) = dec.push(b) {
+                    if f.len() >= 2 && f[0] == 0x01 && f[1] == want {
+                        return crate::frame::parse_response(&f).unwrap();
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn erase_region_sets_ff_and_md5_reflects_it() {
+        let mut sim = Esp8266Sim::new();
+        // enter stub mode so flash ops are honored
+        let mut d = Vec::new();
+        d.extend_from_slice(&0u32.to_le_bytes());
+        d.extend_from_slice(&0x4010_d004u32.to_le_bytes());
+        sim.write_all(&encode_request(op::MEM_END, 0, &d)).unwrap();
+        drain(&mut sim);
+        // ERASE_REGION offset=0, size=0x1000
+        let mut e = Vec::new();
+        e.extend_from_slice(&0u32.to_le_bytes());
+        e.extend_from_slice(&0x1000u32.to_le_bytes());
+        sim.write_all(&encode_request(op::ERASE_REGION, 0, &e)).unwrap();
+        drain(&mut sim);
+        // SPI_FLASH_MD5 over [0,0x1000) must equal md5 of 0xFF*0x1000
+        let mut m = Vec::new();
+        m.extend_from_slice(&0u32.to_le_bytes());
+        m.extend_from_slice(&0x1000u32.to_le_bytes());
+        m.extend_from_slice(&0u32.to_le_bytes());
+        m.extend_from_slice(&0u32.to_le_bytes());
+        sim.write_all(&encode_request(op::SPI_FLASH_MD5, 0, &m)).unwrap();
+        let resp = read_one(&mut sim, op::SPI_FLASH_MD5);
+        let expected = md5::Md5::digest(&vec![0xFFu8; 0x1000]);
+        assert_eq!(resp.data.as_slice(), expected.as_slice());
     }
 }
