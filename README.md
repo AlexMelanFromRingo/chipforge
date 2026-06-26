@@ -13,7 +13,8 @@ chipforge is built around three principles: **read before you write**, **fail lo
 | Feature | Status | Notes |
 |---|:---:|---|
 | List serial ports + detect converter | yes | `chipforge ports` |
-| Chip identify (kind, MAC, flash JEDEC id + size) | yes | `chipforge -p <PORT> info` |
+| Chip identify (kind, MAC) | yes | `chipforge -p <PORT> info` |
+| Flash JEDEC id + size | yes (with `--stub`) | `chipforge -p <PORT> --stub info` |
 | Firmware image header inspection (offline) | yes | `chipforge image-info <fw.bin>` |
 | Compare two binary dumps (offline) | yes | `chipforge diff <a.bin> <b.bin>` |
 | Read / dump flash | **yes (with `--stub`)** | Requires opt-in GPL stub — see below |
@@ -132,7 +133,7 @@ See [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardwa
 
 ## Comparison
 
-| Feature | esptool.py | espflash | chipforge 1.0 |
+| Feature | esptool.py | espflash | chipforge 1.1 |
 |---|:---:|:---:|:---:|
 | ESP8266 support | yes | **no** | yes |
 | ESP32 family support | yes | yes | partial (future) |
