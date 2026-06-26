@@ -21,5 +21,5 @@ pub mod backup;
 pub mod programmer;
 pub mod progress;
 pub use backup::{BackupMetadata, write_sidecar};
-pub use programmer::Programmer;
+pub use programmer::{Programmer, WriteOpts};
 pub use progress::{NoopProgress, ProgressSink};

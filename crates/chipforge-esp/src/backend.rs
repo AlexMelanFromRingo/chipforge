@@ -1,7 +1,8 @@
 use crate::connection::Connection;
 use crate::{regs, spi};
+use md5::Digest;
 use chipforge_core::{
-    ChipInfo, ChipKind, Error, Programmer, ProgressSink, ResetStrategy, Result, Transport,
+    ChipInfo, ChipKind, Error, Programmer, ProgressSink, ResetStrategy, Result, Transport, WriteOpts,
 };
 
 /// The from-scratch native ESP backend (read-only in 1.0).
@@ -111,6 +112,43 @@ impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
     fn reset_run(&mut self) -> Result<()> {
         self.reset.hard_reset(self.conn.transport())
     }
+
+    fn write_flash(&mut self, addr: u32, data: &[u8], opts: &WriteOpts, sink: &mut dyn ProgressSink) -> Result<()> {
+        if !self.stub_loaded {
+            return Err(Error::Protocol(
+                "writing ESP8266 flash requires the stub loader; pass --stub (build with --features stub-gpl)".into(),
+            ));
+        }
+        if opts.compress {
+            crate::flash::write_flash_deflate(&mut self.conn, addr, data, sink)?;
+        } else {
+            crate::flash::write_flash_raw(&mut self.conn, addr, data, sink)?;
+        }
+        // Post-write verify: device MD5 over the written region == local MD5.
+        let dev = crate::flash::flash_md5(&mut self.conn, addr, data.len() as u32)?;
+        let local = md5::Md5::digest(data);
+        if local.as_slice() != dev {
+            return Err(Error::Verify("post-write flash MD5 mismatch".into()));
+        }
+        if opts.reboot {
+            self.reset.hard_reset(self.conn.transport())?;
+        }
+        Ok(())
+    }
+
+    fn erase_flash(&mut self) -> Result<()> {
+        if !self.stub_loaded {
+            return Err(Error::Protocol("erase requires the stub loader (--stub)".into()));
+        }
+        crate::flash::erase_flash(&mut self.conn)
+    }
+
+    fn erase_region(&mut self, offset: u32, size: u32) -> Result<()> {
+        if !self.stub_loaded {
+            return Err(Error::Protocol("erase requires the stub loader (--stub)".into()));
+        }
+        crate::flash::erase_region(&mut self.conn, offset, size)
+    }
 }
 
 #[cfg(test)]
@@ -174,5 +212,30 @@ mod tests {
         let mut be = NativeBackend::new(Esp8266Sim::new(), reset);
         be.connect().unwrap();
         assert!(be.read_flash(0, 16, &mut NoopProgress).is_err());
+    }
+
+    #[test]
+    #[cfg(feature = "stub-gpl")]
+    fn write_verify_and_erase_via_backend() {
+        use chipforge_core::{NoopProgress, WriteOpts};
+        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let mut be = NativeBackend::new(Esp8266Sim::new(), reset).use_stub(true);
+        be.connect().unwrap();
+        let img: Vec<u8> = (0..0x1800u32).map(|i| (i % 256) as u8).collect();
+        be.write_flash(0, &img, &WriteOpts { compress: true, reboot: false }, &mut NoopProgress).unwrap();
+        let back = be.read_flash(0, img.len() as u32, &mut NoopProgress).unwrap();
+        assert_eq!(back, img);
+        be.erase_region(0, 0x1000).unwrap();
+        let erased = be.read_flash(0, 0x1000, &mut NoopProgress).unwrap();
+        assert!(erased.iter().all(|&b| b == 0xFF));
+    }
+
+    #[test]
+    fn write_without_stub_errs() {
+        use chipforge_core::{NoopProgress, WriteOpts};
+        let reset = ClassicReset { settle: Duration::ZERO, boot: Duration::ZERO };
+        let mut be = NativeBackend::new(Esp8266Sim::new(), reset);
+        be.connect().unwrap();
+        assert!(be.write_flash(0, &[0u8; 4], &WriteOpts::default(), &mut NoopProgress).is_err());
     }
 }
