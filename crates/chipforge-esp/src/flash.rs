@@ -1,4 +1,4 @@
-use crate::command::op;
+use crate::command::{checksum, op};
 use crate::connection::Connection;
 use crate::regs;
 use chipforge_core::{Error, ProgressSink, Result, Transport};
@@ -92,6 +92,79 @@ pub fn erase_region<T: Transport>(conn: &mut Connection<T>, offset: u32, size: u
     Ok(())
 }
 
+/// Zlib-compress an image (level 9), matching esptool's deflate write input.
+pub fn compress_image(data: &[u8]) -> Vec<u8> {
+    use flate2::write::ZlibEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+    let mut e = ZlibEncoder::new(Vec::new(), Compression::new(9));
+    e.write_all(data).expect("zlib write");
+    e.finish().expect("zlib finish")
+}
+
+fn data_packet(chunk: &[u8], seq: u32) -> Vec<u8> {
+    let mut d = Vec::with_capacity(16 + chunk.len());
+    d.extend_from_slice(&(chunk.len() as u32).to_le_bytes());
+    d.extend_from_slice(&seq.to_le_bytes());
+    d.extend_from_slice(&0u32.to_le_bytes());
+    d.extend_from_slice(&0u32.to_le_bytes());
+    d.extend_from_slice(chunk);
+    d
+}
+
+/// Write `data` to flash at `offset` (uncompressed). Stays in the loader after.
+pub fn write_flash_raw<T: Transport>(
+    conn: &mut Connection<T>,
+    offset: u32,
+    data: &[u8],
+    sink: &mut dyn ProgressSink,
+) -> Result<()> {
+    let size = data.len() as u32;
+    let blocks = size.div_ceil(regs::FLASH_WRITE_SIZE);
+    let mut p = Vec::with_capacity(20);
+    p.extend_from_slice(&size.to_le_bytes());
+    p.extend_from_slice(&blocks.to_le_bytes());
+    p.extend_from_slice(&regs::FLASH_WRITE_SIZE.to_le_bytes());
+    p.extend_from_slice(&offset.to_le_bytes());
+    p.extend_from_slice(&0u32.to_le_bytes()); // encrypted flag (stub expects the word)
+    conn.command_timed(op::FLASH_BEGIN, 0, &p, 300)?;
+    sink.start(size as u64);
+    for (seq, chunk) in data.chunks(regs::FLASH_WRITE_SIZE as usize).enumerate() {
+        conn.command(op::FLASH_DATA, checksum(chunk), &data_packet(chunk, seq as u32))?;
+        sink.advance(chunk.len() as u64);
+    }
+    sink.finish();
+    conn.command(op::FLASH_END, 0, &1u32.to_le_bytes())?; // int(!reboot)=1 => stay
+    Ok(())
+}
+
+/// Write `data` to flash at `offset` using deflate compression. Stays in loader.
+pub fn write_flash_deflate<T: Transport>(
+    conn: &mut Connection<T>,
+    offset: u32,
+    data: &[u8],
+    sink: &mut dyn ProgressSink,
+) -> Result<()> {
+    let size = data.len() as u32;
+    let comp = compress_image(data);
+    let blocks = (comp.len() as u32).div_ceil(regs::FLASH_WRITE_SIZE);
+    let mut p = Vec::with_capacity(20);
+    p.extend_from_slice(&size.to_le_bytes()); // uncompressed size (stub)
+    p.extend_from_slice(&blocks.to_le_bytes());
+    p.extend_from_slice(&regs::FLASH_WRITE_SIZE.to_le_bytes());
+    p.extend_from_slice(&offset.to_le_bytes());
+    p.extend_from_slice(&0u32.to_le_bytes());
+    conn.command_timed(op::FLASH_DEFL_BEGIN, 0, &p, 300)?;
+    sink.start(comp.len() as u64);
+    for (seq, chunk) in comp.chunks(regs::FLASH_WRITE_SIZE as usize).enumerate() {
+        conn.command(op::FLASH_DEFL_DATA, checksum(chunk), &data_packet(chunk, seq as u32))?;
+        sink.advance(chunk.len() as u64);
+    }
+    sink.finish();
+    conn.command(op::FLASH_DEFL_END, 0, &1u32.to_le_bytes())?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +219,29 @@ mod tests {
         let mut c = stubbed();
         assert!(erase_region(&mut c, 1, 0x1000).is_err());
         assert!(erase_region(&mut c, 0, 0x800).is_err());
+    }
+
+    #[test]
+    fn raw_write_then_read_roundtrips_and_verifies() {
+        let mut c = stubbed();
+        let payload: Vec<u8> = (0..0x1010u32).map(|i| (i * 7 % 256) as u8).collect();
+        write_flash_raw(&mut c, 0, &payload, &mut NoopProgress).unwrap();
+        let back = read_flash_stub(&mut c, 0, payload.len() as u32, &mut NoopProgress).unwrap();
+        assert_eq!(back, payload);
+        let dev = flash_md5(&mut c, 0, payload.len() as u32).unwrap();
+        assert_eq!(md5::Md5::digest(&payload).as_slice(), &dev);
+    }
+
+    #[test]
+    fn deflate_write_then_read_roundtrips() {
+        let mut c = stubbed();
+        // compressible payload (lots of repetition) crossing block boundaries
+        let payload: Vec<u8> = std::iter::repeat(b"chipforge".iter().copied())
+            .flatten()
+            .take(0x2005)
+            .collect();
+        write_flash_deflate(&mut c, 0x1000, &payload, &mut NoopProgress).unwrap();
+        let back = read_flash_stub(&mut c, 0x1000, payload.len() as u32, &mut NoopProgress).unwrap();
+        assert_eq!(back, payload);
     }
 }
