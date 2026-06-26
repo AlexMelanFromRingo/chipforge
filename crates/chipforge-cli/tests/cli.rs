@@ -38,6 +38,21 @@ fn image_info_parses_crafted_header() {
         .stdout(contains("Entry:      0x40100004"));
 }
 
+#[test]
+fn diff_detects_difference() {
+    let dir = tempdir_like();
+    let a = dir.join("a.bin");
+    let b = dir.join("b.bin");
+    std::fs::write(&a, [1u8, 2, 3, 4]).unwrap();
+    std::fs::write(&b, [1u8, 2, 9, 4]).unwrap();
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["diff", a.to_str().unwrap(), b.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(contains("first difference at offset 0x2"));
+}
+
 /// Minimal temp-dir helper (avoids an extra dev-dependency).
 fn tempdir_like() -> std::path::PathBuf {
     let mut d = std::env::temp_dir();
