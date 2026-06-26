@@ -1,0 +1,103 @@
+use crate::command::op;
+use crate::connection::Connection;
+use crate::regs;
+use chipforge_core::{Error, ProgressSink, Result, Transport};
+use md5::{Digest, Md5};
+
+/// Read `size` bytes of flash from `offset` using the stub's fast READ_FLASH
+/// streaming protocol, verifying the device's trailing MD5.
+pub fn read_flash_stub<T: Transport>(
+    conn: &mut Connection<T>,
+    offset: u32,
+    size: u32,
+    sink: &mut dyn ProgressSink,
+) -> Result<Vec<u8>> {
+    let packet = regs::FLASH_SECTOR_SIZE;
+    let mut payload = Vec::with_capacity(16);
+    payload.extend_from_slice(&offset.to_le_bytes());
+    payload.extend_from_slice(&size.to_le_bytes());
+    payload.extend_from_slice(&packet.to_le_bytes());
+    payload.extend_from_slice(&64u32.to_le_bytes());
+    conn.command(op::READ_FLASH, 0, &payload)?; // status response
+
+    sink.start(size as u64);
+    let mut data: Vec<u8> = Vec::with_capacity(size as usize);
+    while (data.len() as u32) < size {
+        let frame = conn.read_raw_frame()?;
+        let remaining = size as usize - data.len();
+        if frame.len() < packet as usize && frame.len() < remaining {
+            return Err(Error::Protocol(format!(
+                "short READ_FLASH frame: {} bytes (remaining {remaining})",
+                frame.len()
+            )));
+        }
+        data.extend_from_slice(&frame);
+        sink.advance(frame.len() as u64);
+        conn.write_raw(&(data.len() as u32).to_le_bytes())?; // SLIP-framed ACK
+    }
+    sink.finish();
+    data.truncate(size as usize);
+
+    let digest = conn.read_raw_frame()?;
+    if digest.len() != 16 {
+        return Err(Error::Protocol(format!("expected 16-byte MD5, got {}", digest.len())));
+    }
+    let computed = Md5::digest(&data);
+    if computed.as_slice() != digest.as_slice() {
+        return Err(Error::Verify("READ_FLASH device MD5 mismatch".into()));
+    }
+    Ok(data)
+}
+
+/// Ask the device (stub) for the MD5 of a flash region (SPI_FLASH_MD5).
+pub fn flash_md5<T: Transport>(conn: &mut Connection<T>, addr: u32, size: u32) -> Result<[u8; 16]> {
+    let mut payload = Vec::with_capacity(16);
+    payload.extend_from_slice(&addr.to_le_bytes());
+    payload.extend_from_slice(&size.to_le_bytes());
+    payload.extend_from_slice(&0u32.to_le_bytes());
+    payload.extend_from_slice(&0u32.to_le_bytes());
+    let r = conn.command(op::SPI_FLASH_MD5, 0, &payload)?;
+    if r.data.len() != 16 {
+        return Err(Error::Protocol(format!("SPI_FLASH_MD5 response len {}", r.data.len())));
+    }
+    let mut out = [0u8; 16];
+    out.copy_from_slice(&r.data);
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::connection::Connection;
+    use crate::sim::Esp8266Sim;
+    use crate::stub::upload_stub;
+    use chipforge_core::NoopProgress;
+
+    fn stubbed() -> Connection<Esp8266Sim> {
+        let mut c = Connection::new(Esp8266Sim::new());
+        c.sync().unwrap();
+        upload_stub(&mut c, 0x4010_d004, &[(0x4010_d000, vec![0; 8]), (0x3fff_acac, vec![0; 8])]).unwrap();
+        c
+    }
+
+    #[test]
+    fn reads_region_and_verifies_md5() {
+        let mut c = stubbed();
+        // sim flash pattern is (i % 251); read [0x10, 0x10+0x2010) crossing a packet
+        let off = 0x10u32;
+        let len = 0x2010u32;
+        let data = read_flash_stub(&mut c, off, len, &mut NoopProgress).unwrap();
+        assert_eq!(data.len() as u32, len);
+        let expected: Vec<u8> = (off..off + len).map(|i| (i % 251) as u8).collect();
+        assert_eq!(data, expected);
+    }
+
+    #[test]
+    fn flash_md5_matches_read() {
+        let mut c = stubbed();
+        let len = 0x1000u32;
+        let data = read_flash_stub(&mut c, 0, len, &mut NoopProgress).unwrap();
+        let dev = flash_md5(&mut c, 0, len).unwrap();
+        assert_eq!(Md5::digest(&data).as_slice(), &dev);
+    }
+}

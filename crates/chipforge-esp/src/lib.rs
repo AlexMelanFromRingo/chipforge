@@ -2,6 +2,7 @@
 pub mod backend;
 pub mod command;
 pub mod connection;
+pub mod flash;
 pub mod frame;
 pub mod regs;
 pub mod slip;
