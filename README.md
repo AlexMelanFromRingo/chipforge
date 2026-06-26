@@ -96,11 +96,12 @@ chipforge --backend espflash -p <PORT> verify --addr 0x0 firmware.bin
 - The ESP8266 is **not** supported by espflash and stays on the default `--backend native` path.
 - `--backend espflash` is **incompatible with `--sim`** (the simulator targets the ESP8266 native protocol only).
 - The espflash library is MIT OR Apache-2.0; enabling `--features backend-espflash` does **not** change chipforge's own license.
+- **Flag behavior on this backend:** `flash --no-compress` and `flash --reboot` are **not honored** by the espflash backend — espflash manages compression internally and performs a hard reset after its operations. Those flags apply to the native backend only.
 - **Validation caveat:** the espflash backend is validated against real ESP32 hardware only. chipforge's built-in simulator exercises the ESP8266 native protocol and does not exercise the espflash code path. If you do not have an ESP32 device, use `--backend native` (ESP8266) or treat the espflash backend as untested in your environment.
 
 ## Install / build
 
-Prerequisites: Rust toolchain (stable, 1.85+).
+Prerequisites: Rust toolchain (stable, 1.88+ — edition 2024 + let-chains).
 
 ```
 cargo build --release
