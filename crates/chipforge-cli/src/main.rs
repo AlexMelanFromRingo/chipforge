@@ -1,6 +1,7 @@
 mod cli;
 mod commands;
 mod image;
+mod tui;
 
 use clap::Parser;
 use cli::{Cli, Command};
@@ -32,5 +33,6 @@ fn main() -> anyhow::Result<()> {
             reboot,
         } => commands::flash::run(&args, *addr, file, *no_compress, *reboot),
         Command::Verify { addr, file } => commands::verify::run(&args, *addr, file),
+        Command::Tui => tui::run(&args),
     }
 }

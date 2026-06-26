@@ -19,6 +19,8 @@ tracing-subscriber.workspace = true
 md-5.workspace = true
 dirs.workspace = true
 chipforge-espflash = { workspace = true, optional = true }
+ratatui.workspace = true
+crossterm.workspace = true
 
 [features]
 stub-gpl = ["chipforge-esp/stub-gpl"]

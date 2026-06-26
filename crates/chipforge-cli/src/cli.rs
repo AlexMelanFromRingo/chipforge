@@ -117,4 +117,6 @@ pub enum Command {
         addr: u32,
         file: std::path::PathBuf,
     },
+    /// Launch the interactive terminal UI.
+    Tui,
 }
