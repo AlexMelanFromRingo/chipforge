@@ -226,7 +226,25 @@ static void do_write_reg(const uint8_t *data) {
 
 static uint8_t cmd[64 + 16];
 
+/* Entry wrapper (the ELF entry point). The ROM jumps here after MEM_END with the
+ * download-mode stack already set in a1 — so we must NOT touch a1 (reusing our
+ * own stack collides with the ROM's). We only set a0 to a ROM address so that a
+ * 'return' from stub_main runs user code, then tail-jump into the C stub_main.
+ * Adapted from the public esptool flasher-stub ESP8266 wrapper. */
+__asm__(
+    ".global stub_main_8266\n"
+    ".literal_position\n"
+    ".align 4\n"
+    "stub_main_8266:\n"
+    "  movi a0, 0x400010a8\n"
+    "  j stub_main\n");
+
+extern uint32_t _bss_start;
+extern uint32_t _bss_end;
+
 void stub_main(void) {
+    /* Zero our .bss (fbuf/cmd/etc.) — the host loads only .text/.data. */
+    for (uint32_t *p = &_bss_start; p < &_bss_end; p++) *p = 0;
     /* greet */
     static const uint8_t ohai[4] = {'O','H','A','I'};
     slip_frame(ohai, 4);
@@ -243,6 +261,3 @@ void stub_main(void) {
         else send_status(op);   /* unknown: ack so host doesn't hang */
     }
 }
-
-/* Entry (`_start`) lives in entry.S — it sets up our stack before calling
- * stub_main(), which never returns. */
