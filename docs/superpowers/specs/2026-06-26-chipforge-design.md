@@ -203,14 +203,36 @@ The device cannot be used during development, so testability is designed in:
 
 ## 9. Branch / Delivery Plan
 
-- `main` — workspace, `chipforge-core`, `chipforge-cli`, docs, safety, test
-  harness (SLIP codec + MockTransport simulator scaffolding).
-- `feat/backend-espflash` — `EspflashBackend`; merged to `main` to give a working
-  tool.
-- `feat/backend-native` — `NativeBackend`; merged after, validated against the
-  simulator and (when available) the real device. Both backends pass the same
-  command-level test matrix so behavior can be compared.
+Delivery is split into focused increments. Each gets its own implementation plan
+(`writing-plans`) and is merged to `main` before the next begins, so there is
+always a working, useful tool on `main`.
 
-### First increment (this iteration)
-Core traits + **both** backends (espflash + native against the simulator) + full
-CLI + safety model + docs/README. TUI follows in the next iteration.
+### Increment 1.0 — Pragmatic (this iteration)
+**Scope:** `chipforge-core` (traits + domain types + safety orchestration) +
+`chipforge-espflash` (the default, battle-tested `EspflashBackend`) +
+`chipforge-cli` (full CLI) + safety model (auto-backup, MD5 verify, flash-size
+guard, read-only eFuse) + docs/README.
+**Outcome:** a complete, useful, low-risk tool that cannot brick the device,
+exercising the `Programmer` trait and proving the CLI/UX.
+**Branch:** `feat/backend-espflash` -> `main`.
+
+> Rationale (from review): doing both backends at once over-scopes the first
+> release. Shipping espflash first yields a working product and lets the
+> `Programmer` trait, CLI, and safety logic settle before the native protocol
+> work begins.
+
+### Increment 1.1 — Exploratory (next iteration)
+**Scope:** `chipforge-esp` (`NativeBackend` — SLIP codec, ROM/stub protocol,
+`READ_FLASH` window dump, RDID sizing, `SPI_FLASH_MD5`) + `MockTransport` +
+ESP8266 ROM simulator + integration tests. Focus is purely on bytes/protocol/
+simulator, against the now-proven architecture.
+**Branch:** `feat/backend-native` -> `main`. Both backends then pass the same
+command-level test matrix so behavior can be compared.
+
+### Increment 1.2 — TUI (later)
+`ratatui`/`crossterm` interactive surface over the same `Programmer` trait
+(§4); no core changes required.
+
+The crate `chipforge-esp` and the native-backend feature are scaffolded as part
+of the workspace from 1.0 (empty/stub) so the layout is stable, but no native
+protocol code ships until 1.1.
