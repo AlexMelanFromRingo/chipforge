@@ -7,3 +7,6 @@ pub use transport::{LineEvent, MockTransport, Transport};
 
 pub mod chip;
 pub use chip::{ChipInfo, ChipKind, FlashSize, Mac};
+
+pub mod converter;
+pub use converter::{detect_converter, list_ports, Converter, PortInfo, ResetKind};
