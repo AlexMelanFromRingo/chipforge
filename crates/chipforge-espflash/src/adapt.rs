@@ -1,6 +1,6 @@
 use chipforge_core::{ChipKind, FlashSize};
 use espflash::flasher::FlashSize as EFlashSize;
-use espflash::target::Chip;
+use espflash::target::{Chip, ProgressCallbacks};
 
 /// espflash returns the MD5 digest as a u128; convert to the conventional
 /// 16-byte big-endian digest order.
@@ -58,5 +58,72 @@ mod tests {
     fn flash_size_mapping() {
         assert_eq!(map_flash_size(EFlashSize::_4Mb), Some(FlashSize::_4Mb));
         assert_eq!(map_flash_size(EFlashSize::_16Mb), Some(FlashSize::_16Mb));
+    }
+}
+
+/// Bridges espflash's `ProgressCallbacks` to chipforge's `ProgressSink`.
+/// espflash reports *absolute* `update(current)`; chipforge wants deltas.
+pub struct SinkBridge<'a> {
+    sink: &'a mut dyn chipforge_core::ProgressSink,
+    last: usize,
+}
+
+impl<'a> SinkBridge<'a> {
+    pub fn new(sink: &'a mut dyn chipforge_core::ProgressSink) -> Self {
+        Self { sink, last: 0 }
+    }
+}
+
+impl ProgressCallbacks for SinkBridge<'_> {
+    fn init(&mut self, _addr: u32, total: usize) {
+        self.last = 0;
+        self.sink.start(total as u64);
+    }
+    fn update(&mut self, current: usize) {
+        let delta = current.saturating_sub(self.last);
+        self.last = current;
+        self.sink.advance(delta as u64);
+    }
+    fn verifying(&mut self) {}
+    fn finish(&mut self, _skipped: bool) {
+        self.sink.finish();
+    }
+}
+
+#[cfg(test)]
+mod bridge_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Rec {
+        started: u64,
+        advanced: u64,
+        finished: bool,
+    }
+    impl chipforge_core::ProgressSink for Rec {
+        fn start(&mut self, total: u64) {
+            self.started = total;
+        }
+        fn advance(&mut self, by: u64) {
+            self.advanced += by;
+        }
+        fn finish(&mut self) {
+            self.finished = true;
+        }
+    }
+
+    #[test]
+    fn bridge_forwards_absolute_to_delta() {
+        let mut rec = Rec::default();
+        {
+            let mut b = SinkBridge::new(&mut rec);
+            b.init(0, 100);
+            b.update(30);
+            b.update(100);
+            b.finish(false);
+        }
+        assert_eq!(rec.started, 100);
+        assert_eq!(rec.advanced, 100); // 30 + 70
+        assert!(rec.finished);
     }
 }
