@@ -38,3 +38,8 @@ pub const SPI_MISO_BITLEN_S: u32 = 8;
 
 /// SPI flash command opcodes used (read-only).
 pub const FLASH_CMD_RDID: u8 = 0x9F;
+
+/// RAM download block size used when uploading the stub.
+pub const ESP_RAM_BLOCK: u32 = 0x1800;
+/// Flash sector size; also the READ_FLASH packet size.
+pub const FLASH_SECTOR_SIZE: u32 = 0x1000;

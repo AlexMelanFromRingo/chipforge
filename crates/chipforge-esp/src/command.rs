@@ -5,6 +5,11 @@ pub mod op {
     pub const SYNC: u8 = 0x08;
     pub const WRITE_REG: u8 = 0x09;
     pub const READ_REG: u8 = 0x0A;
+    pub const MEM_BEGIN: u8 = 0x05;
+    pub const MEM_END: u8 = 0x06;
+    pub const MEM_DATA: u8 = 0x07;
+    pub const SPI_FLASH_MD5: u8 = 0x13;
+    pub const READ_FLASH: u8 = 0xD2;
 }
 
 /// Seed for the ESP command-data checksum.
