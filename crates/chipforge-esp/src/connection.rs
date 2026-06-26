@@ -1,6 +1,6 @@
-use crate::command::{encode_request, op, sync_frame};
+use crate::command::{checksum, encode_request, op, sync_frame};
 use crate::frame::{Response, parse_response};
-use crate::slip::SlipDecoder;
+use crate::slip::{slip_encode, SlipDecoder};
 use chipforge_core::{Error, Result, Transport};
 
 /// A live protocol connection over any [`Transport`].
@@ -91,6 +91,69 @@ impl<T: Transport> Connection<T> {
         self.command(op::WRITE_REG, 0, &data)?;
         Ok(())
     }
+
+    /// Begin a RAM (MEM) download.
+    pub fn mem_begin(&mut self, size: u32, blocks: u32, blocksize: u32, offset: u32) -> Result<()> {
+        let mut d = Vec::with_capacity(16);
+        d.extend_from_slice(&size.to_le_bytes());
+        d.extend_from_slice(&blocks.to_le_bytes());
+        d.extend_from_slice(&blocksize.to_le_bytes());
+        d.extend_from_slice(&offset.to_le_bytes());
+        self.command(op::MEM_BEGIN, 0, &d)?;
+        Ok(())
+    }
+
+    /// Send one RAM data block (checksummed over `data`).
+    pub fn mem_block(&mut self, data: &[u8], seq: u32) -> Result<()> {
+        let mut d = Vec::with_capacity(16 + data.len());
+        d.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        d.extend_from_slice(&seq.to_le_bytes());
+        d.extend_from_slice(&0u32.to_le_bytes());
+        d.extend_from_slice(&0u32.to_le_bytes());
+        d.extend_from_slice(data);
+        self.command(op::MEM_DATA, checksum(data), &d)?;
+        Ok(())
+    }
+
+    /// Finish a RAM download and jump to `entry`. Write-only: we do NOT read a
+    /// response, because the stub's unsolicited OHAI may arrive first and must
+    /// not be consumed here.
+    pub fn mem_finish(&mut self, entry: u32) -> Result<()> {
+        let stay_in_loader: u32 = if entry == 0 { 1 } else { 0 };
+        let mut d = Vec::with_capacity(8);
+        d.extend_from_slice(&stay_in_loader.to_le_bytes());
+        d.extend_from_slice(&entry.to_le_bytes());
+        self.t.write_all(&encode_request(op::MEM_END, 0, &d))?;
+        Ok(())
+    }
+
+    /// Read the next complete SLIP frame, unparsed.
+    pub fn read_raw_frame(&mut self) -> Result<Vec<u8>> {
+        let mut buf = [0u8; 1024];
+        let mut idle = 0;
+        for _ in 0..8192 {
+            let n = self.t.read(&mut buf)?;
+            if n == 0 {
+                idle += 1;
+                if idle > 16 {
+                    return Err(Error::Timeout);
+                }
+                continue;
+            }
+            idle = 0;
+            for &b in &buf[..n] {
+                if let Some(frame) = self.decoder.push(b) {
+                    return Ok(frame);
+                }
+            }
+        }
+        Err(Error::Timeout)
+    }
+
+    /// SLIP-frame and write raw bytes (used for the READ_FLASH ACK).
+    pub fn write_raw(&mut self, bytes: &[u8]) -> Result<()> {
+        self.t.write_all(&slip_encode(bytes))
+    }
 }
 
 #[cfg(test)]
@@ -114,5 +177,23 @@ mod tests {
         c.write_reg(regs::SPI_USR2_REG, 0x1234_5678, 0xFFFF_FFFF, 0)
             .unwrap();
         assert_eq!(c.read_reg(regs::SPI_USR2_REG).unwrap(), 0x1234_5678);
+    }
+
+    #[test]
+    fn read_raw_frame_returns_ohai() {
+        use chipforge_core::MockTransport;
+        let mut t = MockTransport::new();
+        t.push_readable(&slip_encode(b"OHAI"));
+        let mut c = Connection::new(t);
+        assert_eq!(c.read_raw_frame().unwrap(), b"OHAI".to_vec());
+    }
+
+    #[test]
+    fn write_raw_slip_frames_the_bytes() {
+        use chipforge_core::MockTransport;
+        let mut c = Connection::new(MockTransport::new());
+        c.write_raw(&1024u32.to_le_bytes()).unwrap();
+        // 1024 = 0x00000400 LE = [00, 04, 00, 00]; no C0/DB bytes so no escaping.
+        assert_eq!(c.transport().written(), &[0xC0, 0x00, 0x04, 0x00, 0x00, 0xC0]);
     }
 }
