@@ -87,3 +87,21 @@ fn dump_with_stub_writes_region() {
     let expected: Vec<u8> = (0u32..0x2000).map(|i| (i % 251) as u8).collect();
     assert_eq!(data, expected);
 }
+
+#[cfg(feature = "stub-gpl")]
+#[test]
+fn backup_writes_full_image_and_sidecar() {
+    let out = tempdir_like().join("backup.bin");
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["--sim", "--stub", "backup", "-o"])
+        .arg(&out)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("MD5 verified"));
+    let data = std::fs::read(&out).unwrap();
+    assert_eq!(data.len(), 4 * 1024 * 1024); // sim reports 4MB
+    let json = std::fs::read_to_string(format!("{}.json", out.display())).unwrap();
+    assert!(json.contains("\"chip\": \"ESP8266\""));
+    assert!(json.contains("\"flash_size\": \"4MB\""));
+}
