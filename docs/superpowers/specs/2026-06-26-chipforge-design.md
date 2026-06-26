@@ -75,8 +75,9 @@ chipforge/                       (workspace root; package renamed from esp3286-.
   FT232, Espressif-native-USB. Detection via `serialport` VID/PID.
 
 - **`Chip`** — a target descriptor: family, opcode availability, block sizes,
-  flash-detect strategy, reset default. Built-ins: `Esp8266`, `Esp32` (+S2/S3/C3
-  via the espflash backend in v1; native backend ships `Esp8266` first).
+  flash-detect strategy, reset default. The native backend ships `Esp8266` first
+  (the user's actual device); the ESP32 family is added later (native ROM support
+  and/or the espflash backend).
 
 - **`Programmer`** — the high-level operations the UI calls. **This is the
   backend seam.**
@@ -93,21 +94,40 @@ chipforge/                       (workspace root; package renamed from esp3286-.
   }
   ```
 
-### Backends (two implementations of `Programmer`)
+### Backends (implementations of `Programmer`)
 
-- **`EspflashBackend`** (`chipforge-espflash`, feature `backend-espflash`,
-  **default**) — wraps the `espflash` library `Flasher`/`Connection`. Maps
-  `chipforge` types to/from espflash. Gets the whole ESP family and the tested
-  stub loaders nearly for free. Built on branch `feat/backend-espflash`.
+> **Key constraint (verified):** `espflash` has **never** supported the ESP8266
+> — it is part of the esp-rs (Rust-on-chip) ecosystem and the ESP8266 is not a
+> Rust target. Checked across espflash 1.0.0, 1.7.0, 2.1.0, 3.x, and 4.4.0: zero
+> ESP8266 references. No other maintained Rust crate flashes the ESP8266 either.
+> Therefore the user's actual NodeMCU V3 (ESP8266) can **only** be served by our
+> own native implementation. This is why the native backend is the default and
+> ships first.
 
-- **`NativeBackend`** (`chipforge-esp`, feature `backend-native`) — implements the
-  protocol from scratch per `docs/research/01`: SLIP codec, command framing,
-  XOR-0xEF checksum, SYNC + reset retry loop, optional stub upload (wait `OHAI`),
-  `READ_FLASH` sliding-window dump with 4-byte ACKs + trailing MD5, RDID flash
-  sizing, `SPI_FLASH_MD5` verify. Starts with ESP8266. Built on branch
-  `feat/backend-native`.
+- **`NativeBackend`** (`chipforge-esp`, feature `backend-native`, **default**) —
+  a from-scratch Rust implementation of the Espressif serial bootloader protocol
+  per `docs/research/01`, i.e. an **esptool-compatible flasher written in Rust**
+  (no Python, no wrapper). SLIP codec, command framing, XOR-0xEF checksum, reset
+  strategies, SYNC + retry loop, chip detect, RDID flash sizing, `READ_FLASH`
+  (ROM slow path and, later, the stub fast path), `SPI_FLASH_MD5` verify, stub
+  upload. Ships ESP8266 first; broadens toward full esptool parity (ESP32 ROM,
+  stub, deflate) in later increments. This is the path to the user's real device.
 
-The CLI selects via `--backend espflash|native` (default `espflash`).
+- **`EspflashBackend`** (`chipforge-espflash`, feature `backend-espflash`) — wraps
+  the `espflash` library (`Flasher`/`Connection`, pinned 4.4.0, built with
+  `default-features = false, features = ["serialport"]`). Adds the **ESP32 family**
+  (Esp32, C2/C3/C5/C6/C61, H2, P4, S2, S3) and tested stub loaders nearly for
+  free. Added after the native backend is proven. Verified espflash 4.4.0 API
+  (ground-truth from crate source): `Flasher::connect(connection, use_stub,
+  verify, skip, chip: Option<Chip>, baud: Option<u32>)`, `read_flash(offset,
+  size, block_size, max_in_flight, file_path)`, `write_bin_to_flash(addr, data,
+  &mut dyn ProgressCallbacks)`, `erase_flash()`, `erase_region(offset, size)`,
+  `checksum_md5(addr, length) -> u128`, `device_info() -> DeviceInfo`,
+  `flash_detect() -> Option<FlashSize>`, `security_info() -> SecurityInfo`.
+  `Connection::new(serial: Port, port_info: UsbPortInfo, after, before, baud)`.
+
+The CLI selects via `--backend native|espflash` (default `native`). Selecting
+`espflash` with an ESP8266 target is rejected with a clear error.
 
 ### Data flow (e.g. `chipforge flash --addr 0x0 fw.bin --verify`)
 1. CLI parses args -> `ConnectOpts`, `WriteOpts`.
@@ -140,7 +160,7 @@ chipforge security    [-p PORT]          # read-only secure-boot/flash-enc/efuse
 chipforge tui                            # interactive TUI (next iteration)
 ```
 
-Global flags: `--backend espflash|native`, `--port/-p`, `--baud/-b`,
+Global flags: `--backend native|espflash`, `--port/-p`, `--baud/-b`,
 `--chip`, `--reset classic|unix|usb-jtag|custom:<seq>`, `--no-stub`, `--json`
 (machine-readable output), `-v/--verbose`. Env: `CHIPFORGE_PORT`,
 `CHIPFORGE_BAUD`, `CHIPFORGE_BACKEND`.
@@ -205,34 +225,43 @@ The device cannot be used during development, so testability is designed in:
 
 Delivery is split into focused increments. Each gets its own implementation plan
 (`writing-plans`) and is merged to `main` before the next begins, so there is
-always a working, useful tool on `main`.
+always a working, useful tool on `main`. Ordering reflects the verified
+constraint that **only our native backend can touch the ESP8266** (§2), and the
+user's directive that the first real-hardware operation be a **verified,
+read-only backup**.
 
-### Increment 1.0 — Pragmatic (this iteration)
-**Scope:** `chipforge-core` (traits + domain types + safety orchestration) +
-`chipforge-espflash` (the default, battle-tested `EspflashBackend`) +
-`chipforge-cli` (full CLI) + safety model (auto-backup, MD5 verify, flash-size
-guard, read-only eFuse) + docs/README.
-**Outcome:** a complete, useful, low-risk tool that cannot brick the device,
-exercising the `Programmer` trait and proving the CLI/UX.
+### Increment 1.0 — Native ESP8266, read-only (this iteration)
+**Scope:** `chipforge-core` (traits + domain types) + `chipforge-esp`
+(`NativeBackend`, **read paths only**) + `chipforge-cli` (read-only commands) +
+`MockTransport` + ESP8266 ROM simulator + tests + docs/README.
+Native pieces: SLIP codec, command frame encode/decode + XOR-0xEF checksum,
+reset strategies (Classic + Unix-tight), serial + mock transport, SYNC + reset
+retry loop, ESP8266 chip-magic detect, RDID flash-size detect, `READ_FLASH_SLOW`
+(ROM) dump, **verified full backup** (read twice + compare, sidecar metadata).
+CLI: `ports`, `info`, `backup`, `dump`, `image-info`, `diff`.
+**No write/erase code exists in this increment — zero risk to the single device.**
+**Outcome:** the user can safely produce a verified backup of their NodeMCU V3.
+**Branch:** `feat/native-esp8266-readonly` -> `main`.
+
+### Increment 1.1 — Native write path + esptool parity (next)
+**Scope:** stub loader upload (`MEM_*`, wait `OHAI`), fast `READ_FLASH`
+(window + ACK + MD5), `SPI_FLASH_MD5` verify, `ERASE_FLASH`/`ERASE_REGION`,
+`FLASH_BEGIN/DATA/END` write, optional `CHANGE_BAUDRATE`. CLI: `flash`, `erase`,
+`verify`. Full safety model (auto-backup-before-write, flash-size guard,
+`--dry-run`). Broadens the native backend toward esptool parity (begin ESP32 ROM
+support). All exercised against the simulator first.
+**Branch:** `feat/native-write` -> `main`.
+
+### Increment 1.2 — espflash backend (ESP32 family)
+**Scope:** `chipforge-espflash` (`EspflashBackend`) implementing the same
+`Programmer` trait over espflash 4.4.0 for the ESP32 family; `--backend espflash`.
+ESP8266 selection routes to native automatically. Both backends pass the same
+command-level test matrix where applicable.
 **Branch:** `feat/backend-espflash` -> `main`.
 
-> Rationale (from review): doing both backends at once over-scopes the first
-> release. Shipping espflash first yields a working product and lets the
-> `Programmer` trait, CLI, and safety logic settle before the native protocol
-> work begins.
+### Increment 1.3 — TUI (later)
+`ratatui`/`crossterm` interactive surface over the same `Programmer` trait (§4);
+no core changes required.
 
-### Increment 1.1 — Exploratory (next iteration)
-**Scope:** `chipforge-esp` (`NativeBackend` — SLIP codec, ROM/stub protocol,
-`READ_FLASH` window dump, RDID sizing, `SPI_FLASH_MD5`) + `MockTransport` +
-ESP8266 ROM simulator + integration tests. Focus is purely on bytes/protocol/
-simulator, against the now-proven architecture.
-**Branch:** `feat/backend-native` -> `main`. Both backends then pass the same
-command-level test matrix so behavior can be compared.
-
-### Increment 1.2 — TUI (later)
-`ratatui`/`crossterm` interactive surface over the same `Programmer` trait
-(§4); no core changes required.
-
-The crate `chipforge-esp` and the native-backend feature are scaffolded as part
-of the workspace from 1.0 (empty/stub) so the layout is stable, but no native
-protocol code ships until 1.1.
+The `chipforge-espflash` crate is scaffolded (empty/stub) in the 1.0 workspace so
+the layout is stable, but no espflash code ships until 1.2.
