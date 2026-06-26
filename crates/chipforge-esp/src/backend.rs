@@ -23,8 +23,17 @@ impl<T: Transport, R: ResetStrategy> NativeBackend<T, R> {
 
 impl<T: Transport, R: ResetStrategy> Programmer for NativeBackend<T, R> {
     fn connect(&mut self) -> Result<()> {
-        self.reset.reset_to_bootloader(self.conn.transport())?;
-        self.conn.sync()?;
+        let mut synced = false;
+        for _ in 0..3 {
+            self.reset.reset_to_bootloader(self.conn.transport())?;
+            if self.conn.sync().is_ok() {
+                synced = true;
+                break;
+            }
+        }
+        if !synced {
+            return Err(chipforge_core::Error::Sync);
+        }
         let magic = self.conn.read_reg(regs::CHIP_DETECT_MAGIC_REG_ADDR)?;
         let kind = ChipKind::from_magic(magic);
         if !matches!(kind, ChipKind::Esp8266) {

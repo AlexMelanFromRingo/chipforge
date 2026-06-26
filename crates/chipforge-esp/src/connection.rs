@@ -52,6 +52,7 @@ impl<T: Transport> Connection<T> {
     /// SYNC with the bootloader (assumes the chip is already in download mode).
     pub fn sync(&mut self) -> Result<()> {
         for _ in 0..5 {
+            self.decoder = SlipDecoder::new();
             self.t.write_all(&sync_frame())?;
             if self.read_matching(op::SYNC).is_ok() {
                 // Drain any extra SYNC responses the ROM emits.
