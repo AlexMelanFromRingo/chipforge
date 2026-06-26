@@ -2,7 +2,7 @@
 
 A modular, transparent, safety-first flasher/dumper for ESP microcontroller boards.
 
-chipforge is built around three principles: **read before you write**, **fail loudly rather than silently**, and **no opaque magic**. Every protocol byte is documented and every decision is traceable. Write and erase operations are available from 1.2 and are always backup-gated and post-write MD5-verified.
+chipforge is built around three principles: **read before you write**, **fail loudly rather than silently**, and **no opaque magic**. Every protocol byte is documented and every decision is traceable. Write and erase operations are available from 1.2 (in a `--stub`/`--features stub-gpl` build) and are always backup-gated and post-write MD5-verified.
 
 ## Why native-first?
 
@@ -161,7 +161,7 @@ See [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardwa
 | ESP8266 support | yes | **no** | yes |
 | ESP32 family support | yes | yes | partial (future) |
 | Flash dump / backup | yes | yes | yes (with `--stub`) |
-| Flash write / erase | yes | yes | yes (backup-gated) |
+| Flash write / erase | yes | yes | yes (with `--stub`, backup-gated) |
 | Chip identify (offline-safe reads) | yes | yes | yes |
 | List ports + converter detect | yes | yes | yes |
 | Offline image-info inspect | yes | partial | yes |
