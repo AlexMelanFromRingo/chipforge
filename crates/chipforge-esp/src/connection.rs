@@ -26,16 +26,21 @@ impl<T: Transport> Connection<T> {
     /// Return the next complete SLIP frame: buffered first, else read more and
     /// drain the whole buffer into the decoder so no already-read bytes are lost.
     fn next_frame(&mut self) -> Result<Vec<u8>> {
+        self.next_frame_timed(16)
+    }
+
+    /// Return the next complete SLIP frame with a configurable idle budget.
+    fn next_frame_timed(&mut self, max_idle: u32) -> Result<Vec<u8>> {
         if !self.frame_buffer.is_empty() {
             return Ok(self.frame_buffer.remove(0));
         }
         let mut buf = [0u8; 1024];
         let mut idle = 0;
-        for _ in 0..8192 {
+        for _ in 0..1_000_000 {
             let n = self.t.read(&mut buf)?;
             if n == 0 {
                 idle += 1;
-                if idle > 16 {
+                if idle > max_idle {
                     return Err(Error::Timeout);
                 }
                 continue;
@@ -55,8 +60,13 @@ impl<T: Transport> Connection<T> {
 
     /// Read frames until one matches `op`, or time out.
     fn read_matching(&mut self, want_op: u8) -> Result<Response> {
-        for _ in 0..8192 {
-            let frame = self.next_frame()?;
+        self.read_matching_timed(want_op, 16)
+    }
+
+    /// Read frames until one matches `op` with configurable idle budget, or time out.
+    fn read_matching_timed(&mut self, want_op: u8, max_idle: u32) -> Result<Response> {
+        for _ in 0..1_000_000 {
+            let frame = self.next_frame_timed(max_idle)?;
             if frame.len() >= 2 && frame[0] == 0x01 && frame[1] == want_op {
                 return parse_response(&frame);
             }
@@ -83,8 +93,14 @@ impl<T: Transport> Connection<T> {
 
     /// Send a command and return the response, checking the status byte.
     pub fn command(&mut self, op: u8, checksum: u8, data: &[u8]) -> Result<Response> {
+        self.command_timed(op, checksum, data, 16)
+    }
+
+    /// Like [`Self::command`] but tolerates `max_idle_reads` consecutive empty
+    /// reads — use for erase / flash-begin which can take tens of seconds.
+    pub fn command_timed(&mut self, op: u8, checksum: u8, data: &[u8], max_idle_reads: u32) -> Result<Response> {
         self.t.write_all(&encode_request(op, checksum, data))?;
-        let r = self.read_matching(op)?;
+        let r = self.read_matching_timed(op, max_idle_reads)?;
         if r.status != 0 {
             return Err(Error::Protocol(format!(
                 "command 0x{op:02x} failed: status={} error=0x{:02x}",
@@ -229,5 +245,16 @@ mod tests {
         let r = c.command(op::READ_REG, 0, &0u32.to_le_bytes()).unwrap();
         assert_eq!(r.value, 0x1122_3344);
         assert_eq!(c.read_raw_frame().unwrap(), b"DATA".to_vec());
+    }
+
+    #[test]
+    fn command_timed_succeeds_against_sim() {
+        let mut c = Connection::new(Esp8266Sim::new());
+        c.sync().unwrap();
+        // a long-timeout READ_REG still works (budget just raises the ceiling)
+        let v = c
+            .command_timed(crate::command::op::READ_REG, 0, &regs::CHIP_DETECT_MAGIC_REG_ADDR.to_le_bytes(), 600)
+            .unwrap();
+        assert_eq!(v.value, regs::ESP8266_MAGIC);
     }
 }
