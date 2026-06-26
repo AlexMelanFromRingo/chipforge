@@ -43,3 +43,5 @@ pub const FLASH_CMD_RDID: u8 = 0x9F;
 pub const ESP_RAM_BLOCK: u32 = 0x1800;
 /// Flash sector size; also the READ_FLASH packet size.
 pub const FLASH_SECTOR_SIZE: u32 = 0x1000;
+/// ESP8266 flash write block size (stub inherits the ROM value).
+pub const FLASH_WRITE_SIZE: u32 = 0x400;

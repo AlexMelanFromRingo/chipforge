@@ -8,7 +8,15 @@ pub mod op {
     pub const MEM_BEGIN: u8 = 0x05;
     pub const MEM_END: u8 = 0x06;
     pub const MEM_DATA: u8 = 0x07;
+    pub const FLASH_BEGIN: u8 = 0x02;
+    pub const FLASH_DATA: u8 = 0x03;
+    pub const FLASH_END: u8 = 0x04;
+    pub const FLASH_DEFL_BEGIN: u8 = 0x10;
+    pub const FLASH_DEFL_DATA: u8 = 0x11;
+    pub const FLASH_DEFL_END: u8 = 0x12;
     pub const SPI_FLASH_MD5: u8 = 0x13;
+    pub const ERASE_FLASH: u8 = 0xD0;
+    pub const ERASE_REGION: u8 = 0xD1;
     pub const READ_FLASH: u8 = 0xD2;
 }
 
