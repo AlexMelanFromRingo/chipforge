@@ -5,6 +5,9 @@ pub use error::{Error, Result};
 pub mod transport;
 pub use transport::{LineEvent, MockTransport, Transport};
 
+pub mod serial;
+pub use serial::SerialTransport;
+
 pub mod chip;
 pub use chip::{ChipInfo, ChipKind, FlashSize, Mac};
 
