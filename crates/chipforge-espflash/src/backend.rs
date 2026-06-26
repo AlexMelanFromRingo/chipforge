@@ -1,5 +1,5 @@
-use crate::adapt::{map_chip, map_flash_size, md5_u128_to_bytes, SinkBridge};
-use chipforge_core::{ChipInfo, Error, Mac, ProgressSink, Programmer, Result, WriteOpts};
+use crate::adapt::{SinkBridge, map_chip, map_flash_size, md5_u128_to_bytes};
+use chipforge_core::{ChipInfo, Error, Mac, Programmer, ProgressSink, Result, WriteOpts};
 use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
 use espflash::flasher::Flasher;
 use md5::Digest;
@@ -15,7 +15,12 @@ pub struct EspflashBackend {
 
 impl EspflashBackend {
     pub fn new(port: String, baud: u32, use_stub: bool) -> Self {
-        Self { port, baud, use_stub, flasher: None }
+        Self {
+            port,
+            baud,
+            use_stub,
+            flasher: None,
+        }
     }
 
     fn flasher(&mut self) -> Result<&mut Flasher> {
@@ -27,10 +32,10 @@ impl EspflashBackend {
     fn usb_info(port_name: &str) -> serialport::UsbPortInfo {
         if let Ok(ports) = serialport::available_ports() {
             for p in ports {
-                if p.port_name == port_name {
-                    if let serialport::SerialPortType::UsbPort(u) = p.port_type {
-                        return u;
-                    }
+                if p.port_name == port_name
+                    && let serialport::SerialPortType::UsbPort(u) = p.port_type
+                {
+                    return u;
                 }
             }
         }
@@ -127,8 +132,11 @@ impl Programmer for EspflashBackend {
                 .map_err(map_err)?;
         }
         // Post-write verify via device MD5.
-        let dev =
-            md5_u128_to_bytes(self.flasher()?.checksum_md5(addr, data.len() as u32).map_err(map_err)?);
+        let dev = md5_u128_to_bytes(
+            self.flasher()?
+                .checksum_md5(addr, data.len() as u32)
+                .map_err(map_err)?,
+        );
         let local: [u8; 16] = md5::Md5::digest(data).into();
         if dev != local {
             return Err(Error::Verify("espflash post-write MD5 mismatch".into()));

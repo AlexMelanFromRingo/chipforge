@@ -172,6 +172,7 @@ fn erase_region_beyond_flash_size_is_refused() {
         .stderr(predicates::str::contains("exceeds flash size"));
 }
 
+#[cfg(not(feature = "backend-espflash"))]
 #[test]
 fn espflash_backend_without_feature_errors() {
     // default build has no backend-espflash feature
