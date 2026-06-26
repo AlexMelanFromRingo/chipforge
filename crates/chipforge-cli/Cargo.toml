@@ -19,6 +19,9 @@ tracing-subscriber.workspace = true
 md-5.workspace = true
 dirs.workspace = true
 
+[features]
+stub-gpl = ["chipforge-esp/stub-gpl"]
+
 [dev-dependencies]
 assert_cmd.workspace = true
 predicates.workspace = true

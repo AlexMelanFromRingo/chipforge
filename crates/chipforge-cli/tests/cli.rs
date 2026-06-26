@@ -60,3 +60,30 @@ fn tempdir_like() -> std::path::PathBuf {
     std::fs::create_dir_all(&d).unwrap();
     d
 }
+
+#[test]
+fn dump_without_stub_errors() {
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["--sim", "dump", "--addr", "0", "--size", "0x10", "-o"])
+        .arg(tempdir_like().join("d.bin"))
+        .assert()
+        .failure()
+        .stderr(contains("stub"));
+}
+
+#[cfg(feature = "stub-gpl")]
+#[test]
+fn dump_with_stub_writes_region() {
+    let out = tempdir_like().join("region.bin");
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["--sim", "--stub", "dump", "--addr", "0x0", "--size", "0x2000", "-o"])
+        .arg(&out)
+        .assert()
+        .success();
+    let data = std::fs::read(&out).unwrap();
+    assert_eq!(data.len(), 0x2000);
+    let expected: Vec<u8> = (0u32..0x2000).map(|i| (i % 251) as u8).collect();
+    assert_eq!(data, expected);
+}

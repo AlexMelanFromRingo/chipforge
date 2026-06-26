@@ -1,5 +1,16 @@
 use clap::{Parser, Subcommand, ValueEnum};
 
+/// Parse a u32 in decimal or `0x`-hex.
+pub fn parse_u32(s: &str) -> Result<u32, String> {
+    let t = s.trim();
+    let r = if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        u32::from_str_radix(h, 16)
+    } else {
+        t.parse::<u32>()
+    };
+    r.map_err(|e| format!("invalid number '{s}': {e}"))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Backend {
     Native,
@@ -40,6 +51,10 @@ pub struct Cli {
     #[arg(short, long, global = true, action = clap::ArgAction::Count)]
     pub verbose: u8,
 
+    /// Upload the flasher stub (needed to read flash; build with --features stub-gpl).
+    #[arg(long, global = true)]
+    pub stub: bool,
+
     #[command(subcommand)]
     pub command: Command,
 }
@@ -59,5 +74,19 @@ pub enum Command {
     Diff {
         a: std::path::PathBuf,
         b: std::path::PathBuf,
+    },
+    /// Read a flash region to a file (requires --stub).
+    Dump {
+        #[arg(long, value_parser = parse_u32)]
+        addr: u32,
+        #[arg(long, value_parser = parse_u32)]
+        size: u32,
+        #[arg(short, long)]
+        out: std::path::PathBuf,
+    },
+    /// Back up the entire flash to a file with a verified MD5 sidecar (requires --stub).
+    Backup {
+        #[arg(short, long)]
+        out: Option<std::path::PathBuf>,
     },
 }

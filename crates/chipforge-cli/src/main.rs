@@ -22,5 +22,7 @@ fn main() -> anyhow::Result<()> {
         Command::Info => commands::info::run(&args),
         Command::ImageInfo { file } => commands::image_info::run(file, args.json),
         Command::Diff { a, b } => commands::diff::run(a, b, args.json),
+        Command::Dump { addr, size, out } => commands::dump::run(&args, *addr, *size, out),
+        Command::Backup { out } => commands::backup::run(&args, out.as_deref()),
     }
 }
