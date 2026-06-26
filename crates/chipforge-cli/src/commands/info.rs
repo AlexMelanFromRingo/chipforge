@@ -1,2 +1,37 @@
 use crate::cli::Cli;
-pub fn run(_cli: &Cli) -> anyhow::Result<()> { Ok(()) }
+use crate::commands::open_programmer;
+
+/// `chipforge info`
+pub fn run(cli: &Cli) -> anyhow::Result<()> {
+    let mut prog = open_programmer(cli)?;
+    prog.connect()?;
+    let info = prog.chip_info()?;
+    let mac = info.mac.map(|m| m.to_string());
+    let flash_size = info.flash_size.map(|s| s.to_string());
+    let jedec = info.flash_jedec.map(|j| format!("0x{j:06X}"));
+
+    if cli.json {
+        println!(
+            "{{\"chip\":{:?},\"mac\":{},\"flash_size\":{},\"flash_jedec\":{},\"features\":{:?}}}",
+            info.kind.to_string(),
+            json_opt(&mac),
+            json_opt(&flash_size),
+            json_opt(&jedec),
+            info.features,
+        );
+    } else {
+        println!("Chip:        {}", info.kind);
+        println!("MAC:         {}", mac.as_deref().unwrap_or("(unknown)"));
+        println!("Flash size:  {}", flash_size.as_deref().unwrap_or("(unknown)"));
+        println!("Flash JEDEC: {}", jedec.as_deref().unwrap_or("(unknown)"));
+        println!("Features:    {}", info.features.join(", "));
+    }
+    Ok(())
+}
+
+fn json_opt(v: &Option<String>) -> String {
+    match v {
+        Some(s) => format!("{s:?}"),
+        None => "null".into(),
+    }
+}
