@@ -21,6 +21,8 @@ typedef void (*uart_tx_t)(char c);
 
 /* ---- command opcodes ---- */
 #define OP_SYNC          0x08
+#define OP_WRITE_REG     0x09
+#define OP_READ_REG      0x0A
 #define OP_SPI_FLASH_MD5 0x13
 #define OP_READ_FLASH    0xD2
 
@@ -69,6 +71,13 @@ static uint32_t slip_read(uint8_t *buf, uint32_t cap) {
 /* Status-only response: dir=01, op, size=2, value=0, status=0, err=0 */
 static void send_status(uint8_t op) {
     uint8_t r[10] = {0x01, op, 0x02, 0x00, 0,0,0,0, 0x00, 0x00};
+    slip_frame(r, 10);
+}
+/* Value response: dir=01, op, size=2, value=val, status=0, err=0 (for READ_REG) */
+static void send_value(uint8_t op, uint32_t val) {
+    uint8_t r[10] = {0x01, op, 0x02, 0x00,
+                     (uint8_t)val, (uint8_t)(val >> 8), (uint8_t)(val >> 16), (uint8_t)(val >> 24),
+                     0x00, 0x00};
     slip_frame(r, 10);
 }
 /* Data response: dir=01, op, size=len+2, value=0, data, status=0, err=0 */
@@ -192,6 +201,23 @@ static void do_flash_md5(const uint8_t *data) {
     send_data(OP_SPI_FLASH_MD5, dig, 16);
 }
 
+/* READ_REG: data = addr(u32) -> return *addr in the value field */
+static void do_read_reg(const uint8_t *data) {
+    uint32_t addr = rd_u32(data);
+    uint32_t val = *(volatile uint32_t *)addr;
+    send_value(OP_READ_REG, val);
+}
+
+/* WRITE_REG: data = addr,value,mask,delay (u32 each) -> *addr = (*addr&~mask)|(value&mask) */
+static void do_write_reg(const uint8_t *data) {
+    uint32_t addr = rd_u32(data);
+    uint32_t value = rd_u32(data + 4);
+    uint32_t mask = rd_u32(data + 8);
+    volatile uint32_t *p = (volatile uint32_t *)addr;
+    *p = (*p & ~mask) | (value & mask);
+    send_status(OP_WRITE_REG);
+}
+
 static uint8_t cmd[64 + 16];
 
 static void stub_main(void) {
@@ -204,6 +230,8 @@ static void stub_main(void) {
         uint8_t op = cmd[1];
         const uint8_t *payload = cmd + 8;
         if (op == OP_SYNC) send_status(OP_SYNC);
+        else if (op == OP_READ_REG) do_read_reg(payload);
+        else if (op == OP_WRITE_REG) do_write_reg(payload);
         else if (op == OP_READ_FLASH) do_read_flash(payload);
         else if (op == OP_SPI_FLASH_MD5) do_flash_md5(payload);
         else send_status(op);   /* unknown: ack so host doesn't hang */
