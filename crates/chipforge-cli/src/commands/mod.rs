@@ -20,10 +20,25 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Build a connected-capable Programmer from CLI options (does not connect yet).
 pub fn open_programmer(cli: &Cli) -> anyhow::Result<Box<dyn Programmer>> {
-    if cli.backend != Backend::Native {
-        return Err(anyhow!(
-            "only the native backend is available in this build (1.0)"
-        ));
+    if cli.backend == Backend::Espflash {
+        if cli.sim {
+            return Err(anyhow!(
+                "--sim is the ESP8266 native simulator; not valid with --backend espflash"
+            ));
+        }
+        #[cfg(feature = "backend-espflash")]
+        {
+            let port = resolve_port(cli)?;
+            return Ok(Box::new(chipforge_espflash::EspflashBackend::new(
+                port, cli.baud, true,
+            )));
+        }
+        #[cfg(not(feature = "backend-espflash"))]
+        {
+            return Err(anyhow!(
+                "the espflash backend is not in this build; rebuild with --features backend-espflash"
+            ));
+        }
     }
     if cli.sim {
         return Ok(Box::new(

@@ -171,3 +171,24 @@ fn erase_region_beyond_flash_size_is_refused() {
         .failure()
         .stderr(predicates::str::contains("exceeds flash size"));
 }
+
+#[test]
+fn espflash_backend_without_feature_errors() {
+    // default build has no backend-espflash feature
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["--backend", "espflash", "-p", "/dev/nonexistent", "info"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("backend-espflash"));
+}
+
+#[test]
+fn espflash_backend_rejects_sim() {
+    Command::cargo_bin("chipforge")
+        .unwrap()
+        .args(["--backend", "espflash", "--sim", "info"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("native simulator"));
+}
