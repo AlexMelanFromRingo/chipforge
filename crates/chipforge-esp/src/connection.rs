@@ -1,6 +1,6 @@
 use crate::command::{checksum, encode_request, op, sync_frame};
 use crate::frame::{Response, parse_response};
-use crate::slip::{slip_encode, SlipDecoder};
+use crate::slip::{SlipDecoder, slip_encode};
 use chipforge_core::{Error, Result, Transport};
 
 /// A live protocol connection over any [`Transport`].
@@ -23,30 +23,44 @@ impl<T: Transport> Connection<T> {
         &mut self.t
     }
 
-    /// Read frames until one matches `op`, or time out.
-    fn read_matching(&mut self, want_op: u8) -> Result<Response> {
-        let mut buf = [0u8; 512];
+    /// Return the next complete SLIP frame: buffered first, else read more and
+    /// drain the whole buffer into the decoder so no already-read bytes are lost.
+    fn next_frame(&mut self) -> Result<Vec<u8>> {
+        if !self.frame_buffer.is_empty() {
+            return Ok(self.frame_buffer.remove(0));
+        }
+        let mut buf = [0u8; 1024];
         let mut idle = 0;
-        // Bounded loop: enough reads for a sim (instant) and a real timeout.
-        for _ in 0..2048 {
+        for _ in 0..8192 {
             let n = self.t.read(&mut buf)?;
             if n == 0 {
                 idle += 1;
-                if idle > 8 {
+                if idle > 16 {
                     return Err(Error::Timeout);
                 }
                 continue;
             }
             idle = 0;
             for &b in &buf[..n] {
-                if let Some(frame) = self.decoder.push(b)
-                    && frame.len() >= 2
-                    && frame[0] == 0x01
-                    && frame[1] == want_op
-                {
-                    return parse_response(&frame);
+                if let Some(frame) = self.decoder.push(b) {
+                    self.frame_buffer.push(frame);
                 }
             }
+            if !self.frame_buffer.is_empty() {
+                return Ok(self.frame_buffer.remove(0));
+            }
+        }
+        Err(Error::Timeout)
+    }
+
+    /// Read frames until one matches `op`, or time out.
+    fn read_matching(&mut self, want_op: u8) -> Result<Response> {
+        for _ in 0..8192 {
+            let frame = self.next_frame()?;
+            if frame.len() >= 2 && frame[0] == 0x01 && frame[1] == want_op {
+                return parse_response(&frame);
+            }
+            // non-matching frame (stray): discard and keep reading
         }
         Err(Error::Timeout)
     }
@@ -55,6 +69,7 @@ impl<T: Transport> Connection<T> {
     pub fn sync(&mut self) -> Result<()> {
         for _ in 0..5 {
             self.decoder = SlipDecoder::new();
+            self.frame_buffer.clear();
             self.t.write_all(&sync_frame())?;
             if self.read_matching(op::SYNC).is_ok() {
                 // Drain any extra SYNC responses the ROM emits.
@@ -131,35 +146,7 @@ impl<T: Transport> Connection<T> {
 
     /// Read the next complete SLIP frame, unparsed.
     pub fn read_raw_frame(&mut self) -> Result<Vec<u8>> {
-        // If we have buffered frames, return one
-        if !self.frame_buffer.is_empty() {
-            return Ok(self.frame_buffer.remove(0));
-        }
-
-        let mut buf = [0u8; 1024];
-        let mut idle = 0;
-        for _ in 0..8192 {
-            let n = self.t.read(&mut buf)?;
-            if n == 0 {
-                idle += 1;
-                if idle > 16 {
-                    return Err(Error::Timeout);
-                }
-                continue;
-            }
-            idle = 0;
-            for &b in &buf[..n] {
-                if let Some(frame) = self.decoder.push(b) {
-                    // Buffer all frames
-                    self.frame_buffer.push(frame);
-                }
-            }
-            // If we have buffered frames, return one
-            if !self.frame_buffer.is_empty() {
-                return Ok(self.frame_buffer.remove(0));
-            }
-        }
-        Err(Error::Timeout)
+        self.next_frame()
     }
 
     /// SLIP-frame and write raw bytes (used for the READ_FLASH ACK).
@@ -206,6 +193,41 @@ mod tests {
         let mut c = Connection::new(MockTransport::new());
         c.write_raw(&1024u32.to_le_bytes()).unwrap();
         // 1024 = 0x00000400 LE = [00, 04, 00, 00]; no C0/DB bytes so no escaping.
-        assert_eq!(c.transport().written(), &[0xC0, 0x00, 0x04, 0x00, 0x00, 0xC0]);
+        assert_eq!(
+            c.transport().written(),
+            &[0xC0, 0x00, 0x04, 0x00, 0x00, 0xC0]
+        );
+    }
+
+    #[test]
+    fn command_then_raw_frame_survive_single_read() {
+        use crate::command::op;
+        use crate::slip::slip_encode;
+        use chipforge_core::MockTransport;
+        // Seed ONE buffer containing: a READ_REG-style response (dir=01 op=0x0A
+        // size=2 value=0x11223344 status=0 err=0) immediately followed by a raw
+        // data frame b"DATA". A naive reader would lose b"DATA".
+        let resp = vec![
+            0x01,
+            op::READ_REG,
+            0x02,
+            0x00,
+            0x44,
+            0x33,
+            0x22,
+            0x11,
+            0x00,
+            0x00,
+        ];
+        let mut wire = slip_encode(&resp);
+        wire.extend(slip_encode(b"DATA"));
+        let mut t = MockTransport::new();
+        t.push_readable(&wire);
+        let mut c = Connection::new(t);
+        // Drive read_matching directly via a fake request: we only need the read path.
+        // Use command() which writes a request (ignored by MockTransport) then reads.
+        let r = c.command(op::READ_REG, 0, &0u32.to_le_bytes()).unwrap();
+        assert_eq!(r.value, 0x1122_3344);
+        assert_eq!(c.read_raw_frame().unwrap(), b"DATA".to_vec());
     }
 }

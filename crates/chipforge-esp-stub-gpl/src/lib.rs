@@ -27,7 +27,10 @@ pub fn esp8266_stub() -> StubImage {
     let data = b64
         .decode(v["data"].as_str().expect("data"))
         .expect("decode data");
-    StubImage { entry, segments: vec![(text_start, text), (data_start, data)] }
+    StubImage {
+        entry,
+        segments: vec![(text_start, text), (data_start, data)],
+    }
 }
 
 #[cfg(test)]

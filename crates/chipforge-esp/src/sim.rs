@@ -100,7 +100,8 @@ impl Esp8266Sim {
                 let old = self.regs.get(&addr).copied().unwrap_or(0);
                 self.regs.insert(addr, (old & !mask) | (val & mask));
                 if addr == regs::SPI_CMD_REG && (val & regs::SPI_CMD_USR) != 0 {
-                    let cmd = (self.regs.get(&regs::SPI_USR2_REG).copied().unwrap_or(0) & 0xFF) as u8;
+                    let cmd =
+                        (self.regs.get(&regs::SPI_USR2_REG).copied().unwrap_or(0) & 0xFF) as u8;
                     if cmd == regs::FLASH_CMD_RDID {
                         self.regs.insert(regs::SPI_W0_REG, 0x0016_40EF);
                     }
@@ -232,9 +233,13 @@ mod tests {
         let mut buf = [0u8; 64];
         loop {
             let n = sim.read(&mut buf).unwrap();
-            if n == 0 { break; }
+            if n == 0 {
+                break;
+            }
             for &b in &buf[..n] {
-                if let Some(f) = dec.push(b) { frames.push(f); }
+                if let Some(f) = dec.push(b) {
+                    frames.push(f);
+                }
             }
         }
         assert!(frames.iter().any(|f| f == b"OHAI"));

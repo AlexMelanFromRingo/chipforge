@@ -38,7 +38,10 @@ mod tests {
         c.sync().unwrap();
         // A tiny fake stub: two small segments + an entry. The sim accepts any
         // MEM_* and replies OHAI on MEM_END.
-        let segments = vec![(0x4010_d000u32, vec![0xAA; 16]), (0x3fff_acacu32, vec![0xBB; 8])];
+        let segments = vec![
+            (0x4010_d000u32, vec![0xAA; 16]),
+            (0x3fff_acacu32, vec![0xBB; 8]),
+        ];
         upload_stub(&mut c, 0x4010_d004, &segments).unwrap();
     }
 }
