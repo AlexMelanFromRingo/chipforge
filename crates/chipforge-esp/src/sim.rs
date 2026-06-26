@@ -187,7 +187,7 @@ impl Esp8266Sim {
             x if x == crate::command::op::FLASH_DEFL_END => {
                 let mut out = Vec::new();
                 let mut dec = ZlibDecoder::new(&self.defl_buf[..]);
-                let _ = dec.read_to_end(&mut out);
+                dec.read_to_end(&mut out).expect("FLASH_DEFL_END: decompression failed");
                 let tgt = self.defl_offset;
                 let end = (tgt + out.len()).min(self.flash.len());
                 if tgt < self.flash.len() {
