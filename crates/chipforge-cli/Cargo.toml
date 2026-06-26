@@ -1,0 +1,25 @@
+[package]
+name = "chipforge-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "chipforge"
+path = "src/main.rs"
+
+[dependencies]
+chipforge-core.workspace = true
+chipforge-esp = { workspace = true, features = ["sim"] }
+clap.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+md-5.workspace = true
+dirs.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+predicates.workspace = true
+insta.workspace = true

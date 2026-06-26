@@ -1,6 +1,27 @@
-[package]
-name = "esp3286-node-mcu-writer"
+[workspace]
+resolver = "3"
+members = ["crates/chipforge-core", "crates/chipforge-esp", "crates/chipforge-cli"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/AlexMelan/chipforge"
+authors = ["Alex Melan"]
 
-[dependencies]
+[workspace.dependencies]
+chipforge-core = { path = "crates/chipforge-core" }
+chipforge-esp = { path = "crates/chipforge-esp" }
+serialport = "4.9"
+clap = { version = "4.6", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+md-5 = "0.11"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dirs = "6"
+assert_cmd = "2.2"
+predicates = "3.1"
+insta = "1.48"
