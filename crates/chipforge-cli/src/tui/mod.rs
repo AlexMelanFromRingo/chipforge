@@ -83,6 +83,8 @@ fn list_ports_or_sim(cli: &Cli) -> Vec<chipforge_core::PortInfo> {
 fn execute(cli: &Cli, app: &mut App, term: &mut DefaultTerminal, action: Action) {
     app.busy = true;
     app.progress = None;
+    app.status = "Working… (input paused until the operation finishes)".into();
+    let _ = term.draw(|f| ui::render(f, app));
     if let Err(e) = try_execute(cli, app, term, action) {
         app.log_line(format!("error: {e}"));
     }
