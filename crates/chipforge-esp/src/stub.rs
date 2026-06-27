@@ -9,6 +9,15 @@ pub fn upload_stub<T: Transport>(
     segments: &[(u32, Vec<u8>)],
 ) -> Result<()> {
     for (addr, data) in segments {
+        // ESP8266 IRAM/DRAM is written by the ROM loader in 32-bit words; a
+        // mem_block whose length is not a multiple of 4 makes the ROM handler
+        // hang (no response -> timeout) before the stub ever runs. esptool only
+        // avoids this because its stub sections happen to be word-aligned. Pad
+        // each segment up to a 4-byte boundary with zeros so any blob is safe.
+        let mut data = data.clone();
+        while data.len() % 4 != 0 {
+            data.push(0);
+        }
         let len = data.len() as u32;
         let blocks = len.div_ceil(regs::ESP_RAM_BLOCK);
         conn.mem_begin(len, blocks, regs::ESP_RAM_BLOCK, *addr)?;
