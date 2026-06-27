@@ -10,14 +10,14 @@
  */
 #include <stdint.h>
 
-/* ---- ESP8266 ROM functions (verified addresses) ---- */
+/* ---- ESP8266 ROM functions (verified addresses, from eagle.rom.addr / the
+ * public esptool rom_8266.ld; identical to what the working GPL stub calls) ---- */
 typedef int (*SPIRead_t)(uint32_t addr, void *dst, uint32_t size);
 #define SPIRead ((SPIRead_t)0x40004b1c)
-
-/* ---- UART0 via direct registers (no ROM calls — diagnostic/robust) ---- */
-#define UART0_FIFO   (*(volatile uint32_t *)0x60000000)
-#define UART0_STATUS (*(volatile uint32_t *)0x6000001c)
-/* UART_STATUS: bits[7:0]=RXFIFO_CNT, bits[23:16]=TXFIFO_CNT (FIFO depth 128) */
+typedef void (*uart_tx_t)(uint32_t c);
+#define uart_tx_one_char ((uart_tx_t)0x40003b30)
+typedef int (*uart_rx_block_t)(void);
+#define uart_rx_one_char_block ((uart_rx_block_t)0x40003b64)
 
 /* ---- command opcodes ---- */
 #define OP_SYNC          0x08
@@ -32,14 +32,8 @@ typedef int (*SPIRead_t)(uint32_t addr, void *dst, uint32_t size);
 #define SLIP_ESC_END 0xDC
 #define SLIP_ESC_ESC 0xDD
 
-static void tx(uint8_t b) {
-    while (((UART0_STATUS >> 16) & 0xff) >= 126) { /* wait for TX FIFO space */ }
-    UART0_FIFO = b;
-}
-static uint8_t rx(void) {
-    while ((UART0_STATUS & 0xff) == 0) { /* wait for an RX byte */ }
-    return (uint8_t)(UART0_FIFO & 0xff);
-}
+static void tx(uint8_t b) { uart_tx_one_char(b); }
+static uint8_t rx(void) { return (uint8_t)uart_rx_one_char_block(); }
 
 /* SLIP-encode one byte */
 static void slip_tx_byte(uint8_t b) {
