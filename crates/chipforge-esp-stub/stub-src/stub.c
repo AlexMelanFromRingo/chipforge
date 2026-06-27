@@ -18,6 +18,11 @@ typedef void (*uart_tx_t)(uint32_t c);
 #define uart_tx_one_char ((uart_tx_t)0x40003b30)
 typedef int (*uart_rx_block_t)(void);
 #define uart_rx_one_char_block ((uart_rx_block_t)0x40003b64)
+/* SPI flash bring-up — the host's flash-id / SPIRead drive the SPI peripheral,
+ * which must be selected and attached first (esptool's stub does this on boot). */
+typedef void (*void_fn_t)(void);
+#define SelectSpiFunction ((void_fn_t)0x40003f58)
+#define spi_flash_attach  ((void_fn_t)0x40004644)
 
 /* ---- command opcodes ---- */
 #define OP_SYNC          0x08
@@ -242,6 +247,9 @@ void stub_main(void) {
     /* greet */
     static const uint8_t ohai[4] = {'O','H','A','I'};
     slip_frame(ohai, 4);
+    /* Bring up SPI flash so flash-id (driven via SPI regs) and SPIRead work. */
+    SelectSpiFunction();
+    spi_flash_attach();
     for (;;) {
         uint32_t n = slip_read(cmd, sizeof cmd);
         if (n < 8) continue;
