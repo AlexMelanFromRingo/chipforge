@@ -17,13 +17,45 @@ pub fn upload_stub<T: Transport>(
         }
     }
     conn.mem_finish(entry)?;
-    // Skip any stray MEM_END response; accept the stub's OHAI.
-    for _ in 0..8 {
-        if conn.read_raw_frame()? == b"OHAI" {
+    // Wait for the stub's unsolicited OHAI. Read RAW bytes (bypassing the SLIP
+    // decoder) so that if the stub emits non-framed garbage we can still see it —
+    // a plain "timed out" hides whether the stub produced any output at all.
+    let mut captured: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 1024];
+    let mut idle = 0;
+    for _ in 0..1_000_000 {
+        let n = conn.transport().read(&mut buf)?;
+        if n == 0 {
+            idle += 1;
+            if idle > 48 {
+                break;
+            }
+            continue;
+        }
+        idle = 0;
+        captured.extend_from_slice(&buf[..n]);
+        if captured.windows(4).any(|w| w == b"OHAI") {
             return Ok(());
         }
     }
-    Err(Error::Protocol("stub did not greet with OHAI".into()))
+    if captured.is_empty() {
+        Err(Error::Protocol(
+            "stub did not greet with OHAI: received 0 bytes after MEM_END — the \
+             stub is not executing (or produced no UART output)"
+                .into(),
+        ))
+    } else {
+        let hex: String = captured
+            .iter()
+            .take(96)
+            .map(|b| format!("{b:02x} "))
+            .collect();
+        Err(Error::Protocol(format!(
+            "stub did not greet with OHAI: received {} raw bytes (no OHAI): {}",
+            captured.len(),
+            hex.trim_end()
+        )))
+    }
 }
 
 #[cfg(test)]
