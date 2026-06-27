@@ -2,13 +2,15 @@
 
 A modular, transparent, safety-first flasher/dumper for ESP microcontroller boards.
 
-chipforge is built around three principles: **read before you write**, **fail loudly rather than silently**, and **no opaque magic**. Every protocol byte is documented and every decision is traceable. Write and erase operations are available from 1.2 (in a `--stub`/`--features stub-gpl` build) and are always backup-gated and post-write MD5-verified.
+chipforge is built around three principles: **read before you write**, **fail loudly rather than silently**, and **no opaque magic**. Every protocol byte is documented and every decision is traceable. Write and erase operations are available in a `--stub` build and are always backup-gated and post-write MD5-verified.
+
+> **ESP8266 flash read/backup with no GPL.** Reading ESP8266 flash needs a small RAM stub (the ROM has no flash-read command). chipforge ships its **own from-scratch, MIT/Apache-licensed stub** (`--features stub-own`) — hardware-validated to produce a backup byte-identical to the reference Espressif stub. The legacy GPL stub remains available as an opt-in alternative. See [Stub options](#stub-options-reading-esp8266-flash).
 
 ## Why native-first?
 
 `espflash` (the esp-rs Rust ecosystem tool) targets the ESP32 family and has never supported the ESP8266 — the ESP8266 is not a supported Rust-on-chip target in that ecosystem. Any tool that wants to serve a NodeMCU V3 (ESP8266) from Rust must implement the ROM serial protocol itself. chipforge does exactly that. See [docs/research/03-tooling-prior-art.md](docs/research/03-tooling-prior-art.md) for the full prior-art survey.
 
-## Status — 1.5
+## Status — 1.5 (complete)
 
 | Feature | Status | Notes |
 |---|:---:|---|
@@ -17,27 +19,43 @@ chipforge is built around three principles: **read before you write**, **fail lo
 | Flash JEDEC id + size | yes (with `--stub`) | `chipforge -p <PORT> --stub info` |
 | Firmware image header inspection (offline) | yes | `chipforge image-info <fw.bin>` |
 | Compare two binary dumps (offline) | yes | `chipforge diff <a.bin> <b.bin>` |
-| Read / dump flash | **yes (with `--stub`)** | Requires opt-in GPL stub — see below |
+| Read / dump flash | **yes (with `--stub`)** | Own MIT stub **or** opt-in GPL stub — see below |
 | Full verified backup | **yes (with `--stub`)** | Dual MD5 verified; `.json` sidecar — see below |
+| Own MIT ESP8266 stub | **yes** (`--features stub-own`) | From-scratch, no GPL; HW-validated byte-match — see below |
 | Flash write | **yes (with `--stub`, backup-gated)** | Deflate by default; post-write MD5 verified — see below |
 | Erase (chip/region) | **yes (with `--stub`, backup-gated)** | Whole-chip or 4 KB-aligned region — see below |
 | Verify | **yes (with `--stub`)** | Compares flash region to file by MD5 |
 | Interactive TUI | yes | `chipforge tui` |
+| ESP32 family (optional backend) | yes (`--features backend-espflash`) | Via espflash — see below |
+
+Delivered in slices 1.0 → 1.5 (tags `v0.1.0`–`v0.1.5`), each independently shippable.
 
 **Why is write/erase gated on backup?** Before any flash or erase operation, chipforge automatically reads the current flash MD5 and either reuses a matching backup in `~/.chipforge/backups/` or creates a fresh verified backup. Pass `--i-have-backup` to skip the gate (you receive a warning). This is a hard policy, not a soft warning.
 
-### Fast backup (opt-in GPL stub)
+### Stub options (reading ESP8266 flash)
 
-Reading ESP8266 flash requires uploading a small stub to RAM first — the ROM bootloader has no flash-read command. That stub is derived from Espressif's GPL-licensed flasher stub and lives in the **separate** crate `chipforge-esp-stub-gpl` (GPL-2.0-or-later), which is **not** a default workspace member and is **off by default**.
+Reading ESP8266 flash requires uploading a small stub loader to RAM first — the ROM bootloader has no flash-read command. chipforge offers **two** stubs; both run entirely in RAM and speak the same host protocol, so usage is identical.
 
-**Build with stub support:**
+| Stub | Feature flag | License of that build | Source |
+|---|---|---|---|
+| **Own MIT stub** (recommended) | `--features stub-own` | MIT OR Apache-2.0 | `chipforge-esp-stub` — from-scratch C (Xtensa LX106), in this repo |
+| Legacy GPL stub | `--features stub-gpl` | GPL-2.0-or-later | `chipforge-esp-stub-gpl` — derived from Espressif's stub |
+
+**The own MIT stub** is written from scratch and is **hardware-validated**: on a real NodeMCU V3 its full 4 MB backup is **byte-identical** (same MD5) to the GPL/Espressif stub's backup. Use it to keep your whole build permissively licensed:
+
+```
+cargo build -p chipforge-cli --release --features stub-own
+```
+
+**The legacy GPL stub** lives in the **separate** crate `chipforge-esp-stub-gpl` (GPL-2.0-or-later), which is **not** a default workspace member. Enabling `--features stub-gpl` makes **that build** GPL-2.0-or-later:
+
 ```
 cargo build -p chipforge-cli --release --features stub-gpl
 ```
 
-Enabling `--features stub-gpl` makes **that build** GPL-2.0-or-later. The default build (no flag) stays MIT OR Apache-2.0. The stub runs entirely in RAM.
+The default build (no stub feature) stays MIT OR Apache-2.0 and can identify chips and inspect/diff images offline, but cannot read flash. Building the stub blob from source needs the `xtensa-lx106` toolchain; the prebuilt blob is checked in, so building chipforge itself does **not** require it. See [docs/superpowers/specs/2026-06-26-chipforge-1.3-own-stub-design.md](docs/superpowers/specs/2026-06-26-chipforge-1.3-own-stub-design.md) for the stub's design and the four ESP8266 ROM-loader gotchas its bring-up uncovered.
 
-**Usage once built with stub:**
+**Usage once built with a stub** (identical for `stub-own` and `stub-gpl`):
 ```
 # Show flash size and JEDEC id (requires stub)
 chipforge -p <PORT> --stub info
@@ -52,7 +70,7 @@ chipforge -p <PORT> --stub dump --addr 0x0 --size 0x10000 -o region.bin
 
 ### Writing & the backup gate
 
-`flash` and `erase` require `--stub` (build with `--features stub-gpl`). Before any write or erase, chipforge runs the **auto backup gate**: it reads the current flash MD5, then either reuses a matching backup already in `~/.chipforge/backups/` or makes a fresh verified backup. Only after the gate passes does the write or erase proceed. Pass `--i-have-backup` to skip the gate — you receive a prominent warning.
+`flash` and `erase` require `--stub` (build with `--features stub-own` or `--features stub-gpl`). Before any write or erase, chipforge runs the **auto backup gate**: it reads the current flash MD5, then either reuses a matching backup already in `~/.chipforge/backups/` or makes a fresh verified backup. Only after the gate passes does the write or erase proceed. Pass `--i-have-backup` to skip the gate — you receive a prominent warning.
 
 ```
 # Write firmware (deflate-compressed by default, post-write MD5 verified, backup-gated)
@@ -112,7 +130,7 @@ The binary is at `target/release/chipforge`. No extra dependencies are required 
 
 ### License note on stub support
 
-The GPL-licensed Espressif flasher stub is isolated in the separate, optional, default-off crate `chipforge-esp-stub-gpl`. The three core workspace crates (`chipforge-core`, `chipforge-esp`, `chipforge-cli`) are all MIT OR Apache-2.0. See the "Fast backup" subsection above for details.
+chipforge's **own** stub crate `chipforge-esp-stub` is MIT OR Apache-2.0, so a `--features stub-own` build — including full flash read/backup/dump — is entirely permissively licensed. The GPL-licensed Espressif stub is isolated in the separate, optional, default-off crate `chipforge-esp-stub-gpl`; it is only linked if you opt in with `--features stub-gpl`, which makes that build GPL. All other workspace crates (`chipforge-core`, `chipforge-esp`, `chipforge-cli`, `chipforge-esp-stub`, `chipforge-espflash`) are MIT OR Apache-2.0. See the "Stub options" subsection above for details.
 
 ## Quickstart
 
@@ -200,11 +218,11 @@ chipforge tui -p <PORT>
 # Hardware-free exploration — runs the built-in ESP8266 simulator
 chipforge tui --sim
 
-# Use the GPL stub for full flash-read support on a real ESP8266
+# Use a stub for full flash-read support on a real ESP8266
 chipforge tui -p <PORT> --stub
 ```
 
-`--stub` is required for Backup and Dump on a real ESP8266 (the ROM has no flash-read command). Build with `--features stub-gpl` first — see the "Fast backup" section above. `--sim` implies the native ESP8266 path and is incompatible with `--backend espflash`.
+`--stub` is required for Backup and Dump on a real ESP8266 (the ROM has no flash-read command). Build with `--features stub-own` (MIT) or `--features stub-gpl` first — see the "Stub options" section above. `--sim` implies the native ESP8266 path and is incompatible with `--backend espflash`.
 
 ### Keybindings
 
@@ -244,6 +262,7 @@ chipforge tui -p <PORT> --stub
 | Diff two dumps | no | no | yes |
 | Pure Rust, no Python runtime | no | yes | yes |
 | MIT / Apache-2.0 license | no (GPL-2) | Apache-2.0 | yes |
+| ESP8266 flash read in a GPL-free build | no | n/a | **yes** (own MIT stub) |
 | Safety-first backup gate | no | no | yes (1.2+) |
 
 espflash's `board-info` / `list-ports` require the ESP32 family — it does not speak to ESP8266 at all. See [docs/research/03-tooling-prior-art.md](docs/research/03-tooling-prior-art.md).
@@ -257,7 +276,9 @@ Licensed under either of:
 
 at your option.
 
-The optional stub loader crate `chipforge-esp-stub-gpl`, which incorporates GPL-licensed Espressif stub code, is a separate crate that is **not** a default workspace member and **not** linked unless you opt in with `--features stub-gpl`. Enabling that feature makes that build GPL-2.0-or-later; the default build stays MIT OR Apache-2.0.
+chipforge's own ESP8266 stub (`chipforge-esp-stub`) is MIT OR Apache-2.0 like the rest of the project, so flash read/backup/dump are available in a fully permissive `--features stub-own` build.
+
+The optional **alternative** stub loader crate `chipforge-esp-stub-gpl`, which incorporates GPL-licensed Espressif stub code, is a separate crate that is **not** a default workspace member and **not** linked unless you opt in with `--features stub-gpl`. Enabling that feature makes that build GPL-2.0-or-later; the default and `stub-own` builds stay MIT OR Apache-2.0.
 
 ## Further reading
 
@@ -266,5 +287,6 @@ The optional stub loader crate `chipforge-esp-stub-gpl`, which incorporates GPL-
 - [docs/research/03-tooling-prior-art.md](docs/research/03-tooling-prior-art.md) — esptool.py, espflash, and prior-art flashers
 - [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardware.md) — NodeMCU V3 hardware reference
 - [docs/design/architecture.md](docs/design/architecture.md) — crate graph and trait seams
+- [docs/superpowers/specs/2026-06-26-chipforge-1.3-own-stub-design.md](docs/superpowers/specs/2026-06-26-chipforge-1.3-own-stub-design.md) — own MIT ESP8266 stub: design, ROM bring-up, and the four root-cause gotchas
 - [docs/design/adding-a-chip.md](docs/design/adding-a-chip.md) — how to add a new chip family
 - [docs/design/adding-a-converter.md](docs/design/adding-a-converter.md) — how to add a USB-UART converter

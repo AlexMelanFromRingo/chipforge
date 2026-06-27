@@ -3,21 +3,37 @@
 ## Crate graph
 
 ```
-chipforge-cli  (binary: chipforge)
-      |
-      | depends on
-      v
-chipforge-esp  (Espressif protocol, NativeBackend)
-      |
-      | depends on
-      v
-chipforge-core (traits, domain types, MockTransport)
+                 chipforge-cli  (binary: chipforge)
+                /       |        \
+               /        |         \  (optional, feature-gated)
+              v         v          v
+   chipforge-esp   chipforge-      chipforge-espflash
+        |          esp-stub*       (ESP32 family, espflash lib)
+        |          /                     |
+        v         v                      v
+   chipforge-core (traits, domain types, MockTransport)
+
+   * stub crates (RAM loader blobs), chosen by feature:
+       chipforge-esp-stub      — own MIT/Apache stub   (--features stub-own)
+       chipforge-esp-stub-gpl  — Espressif GPL stub    (--features stub-gpl, separate)
 ```
 
 `chipforge-core` has no knowledge of Espressif. It defines the trait seams that
 the layers above implement and compose. `chipforge-esp` implements those traits
-for the ESP ROM serial protocol. `chipforge-cli` wires the clap argument parser
-to the backends and dispatches subcommands.
+for the ESP ROM serial protocol and, when a stub feature is enabled, uploads the
+selected stub blob to RAM for flash reads/writes. `chipforge-espflash` is an
+optional second backend wrapping the [espflash](https://github.com/esp-rs/espflash)
+library for the ESP32 family. `chipforge-cli` wires the clap argument parser to
+the backends and dispatches subcommands.
+
+| Crate | License | Default member | Purpose |
+|---|---|:---:|---|
+| `chipforge-core` | MIT/Apache | yes | Traits, domain types, transports |
+| `chipforge-esp` | MIT/Apache | yes | ESP8266 ROM/stub protocol, `NativeBackend` |
+| `chipforge-cli` | MIT/Apache | yes | CLI + TUI binary |
+| `chipforge-esp-stub` | MIT/Apache | yes | Own from-scratch ESP8266 RAM stub (`stub-own`) |
+| `chipforge-espflash` | MIT/Apache | yes | Optional ESP32 backend (`backend-espflash`) |
+| `chipforge-esp-stub-gpl` | GPL-2.0+ | **no** | Opt-in Espressif stub (`stub-gpl`) |
 
 ## Trait seams
 
@@ -88,9 +104,15 @@ frames, register addresses, or USB-UART quirks — it only calls `Programmer`
 methods. This allows different backends (native, espflash library, future TUI)
 to be swapped without touching the command code.
 
-In 1.0 the only working implementation is `NativeBackend<T, R>` in
-`chipforge-esp`. Its `read_flash` returns `Err` because the ESP8266 ROM has no
-flash-read command; a stub loader is required (1.1).
+The primary implementation is `NativeBackend<T, R>` in `chipforge-esp`. Because
+the ESP8266 ROM has no flash-read command, `read_flash` (and write/erase) require
+a stub loader uploaded to RAM first — enable `--features stub-own` (own MIT stub)
+or `--features stub-gpl`, and pass `--stub` at runtime. Without a stub the backend
+still identifies the chip and reads MAC/JEDEC. `chipforge-espflash` provides a
+second `Programmer` implementation for the ESP32 family (`--backend espflash`).
+The full `Programmer` trait also carries `flash`, `erase`, `flash_md5`, and
+`verify` methods (all backup-gated for destructive ops); the excerpt above shows
+the read path.
 
 ## How the simulator plugs in as a Transport
 
