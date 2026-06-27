@@ -206,6 +206,10 @@ See [docs/research/04-nodemcu-v3-hardware.md](docs/research/04-nodemcu-v3-hardwa
 
 `chipforge tui` opens a full-screen terminal UI (built with [ratatui](https://github.com/ratatui-org/ratatui)) that lets you explore ports, connect to a chip, and run read/backup/dump actions — all without typing individual commands. It works on Windows consoles as well as Linux and macOS terminals.
 
+![chipforge TUI — ports list, device info, actions, log, and progress gauge](docs/images/tui.svg)
+
+<sub>Rendered from the actual TUI buffer (90×24): port + detected converter on the left, chip info and actions on the right, a live log and progress gauge below.</sub>
+
 ### Running the TUI
 
 ```
